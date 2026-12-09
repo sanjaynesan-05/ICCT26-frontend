@@ -14,6 +14,8 @@ import {
   resultText,
   statusLabel,
 } from './fixtures'
+import { BRACKET_CAPTION, BRACKET_SUBCAPTION } from '../data/rules'
+import { BRACKET_DEFAULT_H, BRACKET_HEADER_H, drawBracket } from './pdfBracket'
 
 type RGB = [number, number, number]
 const C = {
@@ -196,6 +198,19 @@ export async function buildFixturesPdf(matches: Match[]) {
     doc.line(M, y, PAGE_W - M, y)
     y += 28
   })
+
+  /* ---------- Knockout bracket ---------- */
+  ensure(46 + BRACKET_HEADER_H + BRACKET_DEFAULT_H)
+  fill(C.gold)
+  doc.roundedRect(M, y - 13, 4, 18, 1, 1, 'F')
+  font('bold', 14)
+  color(C.ink)
+  doc.text('KNOCKOUT BRACKET', M + 12, y + 1, { charSpace: 0.6 })
+  font('normal', 9)
+  color(C.muted)
+  doc.text(`${BRACKET_CAPTION} · ${BRACKET_SUBCAPTION}`, M, y + 18, { maxWidth: CONTENT_W })
+  y += 40
+  y = drawBracket(doc, { x: M, y, width: CONTENT_W, matches }) + 20
 
   /* ---------- Footer ---------- */
   const total = doc.getNumberOfPages()
