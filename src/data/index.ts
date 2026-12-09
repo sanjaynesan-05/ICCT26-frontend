@@ -14,10 +14,13 @@ export {
 
 // Rules Data
 export {
-  TOURNAMENT_RULES,
-  getRuleById,
-  getRuleTitles,
-  getRuleContentByTitle,
+  RULE_SECTIONS,
+  AT_A_GLANCE,
+  MATCH_RULES_TABLE,
+  KNOCKOUT_ROUNDS,
+  AWARDS,
+  KEY_RULES,
+  IMPORTANT_NOTE,
 } from './rules'
 
 // Contact Data

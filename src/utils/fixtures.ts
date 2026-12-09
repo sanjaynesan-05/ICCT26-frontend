@@ -3,6 +3,8 @@
  * Data comes from GET /api/schedule/matches (managed in Admin → Schedule).
  */
 
+import { KNOCKOUT_ROUNDS } from '../data/rules'
+
 export type MatchStatus = 'scheduled' | 'live' | 'completed'
 
 export interface MatchResult {
@@ -88,4 +90,25 @@ export const statusLabel: Record<MatchStatus, string> = {
   scheduled: 'Upcoming',
   live: 'Live',
   completed: 'Result',
+}
+
+/**
+ * Map each knockout slot (M1…M15) to a scheduled match: by round_number,
+ * then by match order within that round. Used by the bracket on the site
+ * and in the PDFs.
+ */
+export function mapBracket(matches?: Match[] | null): Map<number, Match> {
+  const out = new Map<number, Match>()
+  if (!matches?.length) return out
+  groupByRound(matches).forEach((g) => {
+    const round = KNOCKOUT_ROUNDS.find((r) => r.roundNumber === g.roundNumber)
+    if (!round) return
+    ;[...g.matches]
+      .sort((a, b) => a.match_number - b.match_number)
+      .forEach((m, i) => {
+        const slot = round.matches[i]
+        if (slot) out.set(slot.no, m)
+      })
+  })
+  return out
 }

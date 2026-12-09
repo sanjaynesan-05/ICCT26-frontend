@@ -1,32 +1,30 @@
 import { motion, AnimatePresence } from 'framer-motion'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, type ReactNode } from 'react'
 import {
-  Trash2,
-  Edit2,
-  Play,
-  CheckCircle,
-  Plus,
-  X,
-  Save,
   AlertCircle,
-  RefreshCw,
-  Clock,
-  Link as LinkIcon,
-  Radio,
-  ClipboardList,
-  Trophy,
-  Target,
-  CircleDot,
-  Loader2,
-  Check,
-  Zap,
-  Coins,
   BarChart3,
-  TrendingUp,
-  Ruler,
+  CalendarDays,
+  Check,
+  CheckCircle,
+  Clock,
+  Coins,
+  Edit2,
+  ExternalLink,
+  Flag,
+  Link as LinkIcon,
+  Loader2,
+  MoreHorizontal,
+  Play,
+  Plus,
+  RefreshCw,
+  Save,
+  Trash2,
+  Trophy,
+  X,
 } from 'lucide-react'
 import { AdminButton, AdminHeader } from '../../components/admin/AdminShell'
-
+import Portal from '../../components/Portal'
+import { cn } from '../../lib/utils'
 import { apiService } from '../../services/api'
 
 interface MatchResult {
@@ -117,7 +115,7 @@ const ScheduleManager = () => {
 
   // Form states
   const [formData, setFormData] = useState<FormData>({
-    round: 'Round 1',
+    round: 'Round of 16',
     round_number: 1,
     match_number: 0,
     team1: '',
@@ -253,7 +251,7 @@ const ScheduleManager = () => {
       setSuccess('Match created successfully!')
       setShowCreateModal(false)
       setFormData({
-        round: 'Round 1',
+        round: 'Round of 16',
         round_number: 1,
         match_number: 0,
         team1: '',
@@ -704,1503 +702,1063 @@ const ScheduleManager = () => {
     return match.status === filterStatus
   })
 
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'live':
-        return 'bg-red-500/30 border-red-400 text-red-300'
-      case 'completed':
-        return 'bg-green-500/30 border-green-400 text-green-300'
-      default:
-        return 'bg-accent/20 border-accent/50 text-accent'
-    }
+  /* ================================================================== */
+  /* Presentation helpers (UI only — data logic above is unchanged)      */
+  /* ================================================================== */
+
+  // Round presets keep round_number in sync with the round name, so the public
+  // Fixtures page groups rounds and fills the knockout bracket (M1–M15) correctly.
+  const ROUND_PRESETS = [
+    { round: 'Round of 16', round_number: 1 },
+    { round: 'Quarter-Final', round_number: 2 },
+    { round: 'Semi-Final', round_number: 3 },
+    { round: 'Final', round_number: 4 },
+  ]
+
+  const teamName = (team: Team, idx: number) => {
+    const id = team.teamId || team.team_id || team.id || idx
+    return team.teamName || team.team_name || team.name || `Team ${id}`
   }
 
-  const getStatusBadge = (status: string) => {
-    switch (status) {
-      case 'live':
-        return <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-red-500 animate-pulse"></span>LIVE</span>
-      case 'completed':
-        return <span className="flex items-center gap-1"><CheckCircle className="w-4 h-4" />COMPLETED</span>
-      default:
-        return <span>SCHEDULED</span>
-    }
+  const counts = {
+    all: matches.length,
+    scheduled: matches.filter(m => m.status === 'scheduled').length,
+    live: matches.filter(m => m.status === 'live').length,
+    completed: matches.filter(m => m.status === 'completed').length,
   }
+
+  const roundGroups = (() => {
+    const map = new Map<string, { key: string; round: string; order: number; items: Match[] }>()
+    filteredMatches.forEach(m => {
+      const key = `${m.round_number}-${m.round}`
+      const g = map.get(key) ?? { key, round: m.round || `Round ${m.round_number}`, order: m.round_number, items: [] }
+      g.items.push(m)
+      map.set(key, g)
+    })
+    return [...map.values()]
+      .sort((a, b) => a.order - b.order || a.round.localeCompare(b.round))
+      .map(g => ({ ...g, items: g.items.sort((a, b) => a.match_number - b.match_number) }))
+  })()
+
+  const fmtTime = (iso?: string | null) =>
+    iso
+      ? new Date(iso).toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
+      : ''
+
+  const score = (runs?: number | null, wkts?: number | null) =>
+    runs !== null && runs !== undefined ? `${runs}/${wkts ?? 0}` : ''
+
+  /** Workflow stage: 0 scheduled · 1 live · 2 1st innings in · 3 2nd innings in · 4 completed */
+  const stageOf = (m: Match) =>
+    m.status === 'completed' ? 4 : m.status !== 'live' ? 0 : !m.team1_first_innings_runs ? 1 : !m.team2_first_innings_runs ? 2 : 3
+
+  const nextAction = (m: Match) => {
+    if (m.status === 'scheduled') return { label: 'Start match', icon: Play, run: () => openStartMatchModal(m), tone: 'flame' as const }
+    if (m.status === 'live' && !m.team1_first_innings_runs)
+      return { label: '1st innings', icon: Save, run: () => openFirstInningsModal(m), tone: 'gold' as const }
+    if (m.status === 'live' && m.team1_first_innings_runs && !m.team2_first_innings_runs)
+      return { label: '2nd innings', icon: Save, run: () => openSecondInningsModal(m), tone: 'gold' as const }
+    if (m.status === 'live') return { label: 'Finish match', icon: Flag, run: () => openFinishMatchModal(m), tone: 'pitch' as const }
+    return null
+  }
+
+  const openCreate = () => {
+    const nextNo = matches.reduce((max, m) => Math.max(max, m.match_number || 0), 0) + 1
+    setFormData({ round: 'Round of 16', round_number: 1, match_number: nextNo, team1: '', team2: '', scheduled_start_time: '' })
+    setShowCreateModal(true)
+  }
+
+  // "More" menu
+  const [menuFor, setMenuFor] = useState<number | null>(null)
+  useEffect(() => {
+    if (menuFor === null) return
+    const close = () => setMenuFor(null)
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close()
+    window.addEventListener('click', close)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('click', close)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [menuFor])
+
+  const inputCls =
+    'w-full rounded-xl border border-surface-line bg-white px-4 py-3 text-ink placeholder:text-muted-dark/60 input-focus'
+  const labelCls = 'mb-1.5 block text-sm font-semibold text-ink'
+
+  const STATUS_TABS: { key: typeof filterStatus; label: string; dot: string }[] = [
+    { key: 'all', label: 'All', dot: 'bg-white/60' },
+    { key: 'scheduled', label: 'Upcoming', dot: 'bg-gold' },
+    { key: 'live', label: 'Live', dot: 'bg-flame-light' },
+    { key: 'completed', label: 'Completed', dot: 'bg-pitch-light' },
+  ]
+
+  const anyModalOpen =
+    showCreateModal || showEditModal || showResultModal || showTossModal || showScoresModal || showScoreUrlModal ||
+    showTimingModal || showStartMatchModal || showFirstInningsModal || showSecondInningsModal || showFinishMatchModal
+
+  const closeAllModals = () => {
+    setShowCreateModal(false)
+    setShowEditModal(false)
+    setShowResultModal(false)
+    setShowTossModal(false)
+    setShowScoresModal(false)
+    setShowScoreUrlModal(false)
+    setShowTimingModal(false)
+    setShowStartMatchModal(false)
+    setShowFirstInningsModal(false)
+    setShowSecondInningsModal(false)
+    setShowFinishMatchModal(false)
+  }
+
+  useEffect(() => {
+    if (!anyModalOpen) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && closeAllModals()
+    window.addEventListener('keydown', onKey)
+    document.body.style.overflow = 'hidden'
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      document.body.style.overflow = ''
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [anyModalOpen])
+
+  /* ================================================================== */
+  /* Render                                                              */
+  /* ================================================================== */
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="min-h-screen bg-ink-900 pb-20"
-    >
-      <style>{`
-        /* Global styles for all modals - White text for inputs */
-        input, select, textarea {
-          color: white !important;
-          caret-color: white !important;
-        }
-        input::placeholder, select::placeholder, textarea::placeholder {
-          color: rgb(107, 114, 128) !important;
-        }
-        input:-webkit-autofill,
-        input:-webkit-autofill:hover,
-        input:-webkit-autofill:focus,
-        input:-webkit-autofill:active {
-          -webkit-box-shadow: 0 0 0 30px rgba(15, 23, 42, 0.6) inset !important;
-          -webkit-text-fill-color: white !important;
-          color: white !important;
-        }
-        input:focus, select:focus, textarea:focus {
-          color: white !important;
-        }
-        select option {
-          color: white !important;
-          background-color: rgb(30, 41, 59) !important;
-        }
-      `}</style>
+    <div className="min-h-screen bg-ink-900 pb-20">
       <AdminHeader
         backTo="/admin/dashboard"
-        title="Schedule manager"
+        title="Schedule"
         subtitle="Matches, toss, scores and results"
         actions={
-          <AdminButton onClick={handleRefresh}>
-            <RefreshCw className="h-4 w-4" /> Refresh
-          </AdminButton>
+          <>
+            <AdminButton onClick={handleRefresh} disabled={loading}>
+              <RefreshCw className={cn('h-4 w-4', loading && 'animate-spin')} /> Refresh
+            </AdminButton>
+            <AdminButton tone="gold" onClick={openCreate}>
+              <Plus className="h-4 w-4" /> New match
+            </AdminButton>
+          </>
         }
       />
-      <div className="page-container max-w-7xl pt-8">
-        {/* Alerts */}
-        <AnimatePresence>
-          {error && (
-            <motion.div
-              initial={{ opacity: 0, y: -10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              className="mb-6 p-4 bg-red-500/20 border border-red-400 text-red-300 rounded-xl flex items-center gap-3"
-            >
-              <AlertCircle className="w-5 h-5" />
-              {error}
-            </motion.div>
-          )}
-          {success && (
-            <motion.div
-              initial={{ opacity: 0, y: -10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              className="mb-6 p-4 bg-green-500/20 border border-green-400 text-green-300 rounded-xl flex items-center gap-3"
-            >
-              <CheckCircle className="w-5 h-5" />
-              {success}
-            </motion.div>
-          )}
-        </AnimatePresence>
 
-        {/* Control Panel */}
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
-          className="mb-8 flex flex-col xs:flex-row gap-2 xs:gap-3 sm:gap-4 items-stretch xs:items-center"
-        >
-          <button
-            onClick={() => setShowCreateModal(true)}
-            className="flex items-center justify-center gap-1 xs:gap-2 px-3 xs:px-4 sm:px-6 py-2 sm:py-3 bg-gradient-gold text-primary font-bold rounded-lg sm:rounded-xl hover:shadow-lg hover:shadow-accent/50 transition-all hover:scale-105 text-xs xs:text-sm sm:text-base whitespace-nowrap"
-          >
-            <Plus className="w-4 sm:w-5 h-4 sm:h-5 flex-shrink-0" />
-            <span className="hidden xs:inline">Create New Match</span>
-            <span className="xs:hidden">Create</span>
-          </button>
-
-          <div className="flex flex-row gap-1 xs:gap-1.5 sm:gap-2 bg-secondary border-2 border-accent/40 rounded-lg sm:rounded-xl p-1 sm:p-2 flex-1 xs:flex-initial">
-            {(['all', 'scheduled', 'live', 'completed'] as const).map(status => (
+      <main className="page-container py-8">
+        {/* Status cards double as filters */}
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          {STATUS_TABS.map(tab => {
+            const active = filterStatus === tab.key
+            return (
               <button
-                key={status}
-                onClick={() => setFilterStatus(status as any)}
-                className={`flex-1 xs:flex-auto px-1 xs:px-2 sm:px-3 py-1.5 sm:py-2 rounded-md sm:rounded-lg font-bold transition-all uppercase text-xs tracking-wider whitespace-nowrap ${
-                  filterStatus === status
-                    ? 'bg-accent text-primary shadow-lg'
-                    : 'text-gray-400 hover:text-accent border border-gray-600/30'
-                }`}
+                key={tab.key}
+                type="button"
+                onClick={() => setFilterStatus(tab.key)}
+                aria-pressed={active}
+                className={cn(
+                  'rounded-2xl border p-4 text-left transition-colors',
+                  active ? 'border-gold bg-gold/10' : 'border-white/10 bg-ink-800 hover:border-white/25'
+                )}
               >
-                <span className="inline-flex items-center justify-center gap-1.5">
-                  {status === 'live' ? <Radio className="h-4 w-4" /> : status === 'completed' ? <CheckCircle className="h-4 w-4" /> : status === 'scheduled' ? <Clock className="h-4 w-4" /> : null}
-                  <span className={status === 'all' ? '' : 'hidden sm:inline'}>
-                    {status === 'live' ? 'Live' : status === 'completed' ? 'Completed' : status === 'scheduled' ? 'Upcoming' : 'All'}
-                  </span>
+                <span className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-muted">
+                  <span className={cn('h-2 w-2 rounded-full', tab.dot, tab.key === 'live' && counts.live > 0 && 'animate-live-dot')} />
+                  {tab.label}
                 </span>
+                <span className="mt-2 block font-display text-4xl leading-none text-white tabular-nums">{counts[tab.key]}</span>
               </button>
-            ))}
-          </div>
-        </motion.div>
+            )
+          })}
+        </div>
 
-        {/* Matches List */}
-        {loading ? (
-          <div className="text-center py-12 text-gray-400">Loading matches...</div>
-        ) : filteredMatches.length === 0 ? (
-          <div className="text-center py-12">
-            <ClipboardList className="mx-auto mb-4 h-12 w-12 text-white/30" />
-            <p className="text-gray-400">No matches found</p>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {filteredMatches.map((match, index) => (
-              <motion.div
-                key={match.id}
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: index * 0.05 }}
-                className="backdrop-blur-xl rounded-2xl p-4 sm:p-6 border-2 border-accent/20 bg-secondary/80 hover:border-accent/50 transition-all"
-              >
-                <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-                  {/* Match Info with Timing */}
-                  <div className="md:col-span-3">
-                    <div className="flex items-center gap-3 mb-3">
-                      <div className="w-10 h-10 rounded-full bg-accent/30 flex items-center justify-center font-bold text-accent">
-                        {match.match_number}
-                      </div>
-                      <div>
-                        <h3 className="font-heading font-bold text-accent">Match {match.match_number}</h3>
-                        <p className="text-gray-400 text-sm">{match.round}</p>
-                      </div>
-                    </div>
-                    
-                    {/* Scheduled Time Display */}
-                    {match.scheduled_start_time && (
-                      <motion.div
-                        initial={{ opacity: 0, scale: 0.9 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        className="mt-3 p-3 bg-gradient-to-r from-purple-500/30 to-blue-500/20 border-2 border-purple-400/60 rounded-xl"
-                      >
-                        <div className="flex items-center gap-2">
-                          <Clock className="h-5 w-5 shrink-0 text-purple-200" />
-                          <div>
-                            <p className="text-xs text-purple-300/70 uppercase tracking-widest font-bold">Scheduled</p>
-                            <p className="text-sm font-bold text-purple-100">
-                              {new Date(match.scheduled_start_time).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true })}
-                            </p>
-                            <p className="text-xs text-purple-300/60">
-                              {new Date(match.scheduled_start_time).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
-                            </p>
-                          </div>
-                        </div>
-                      </motion.div>
-                    )}
-                  </div>
-
-                  {/* Teams */}
-                  <div className="md:col-span-4">
-                    <div className="flex items-center gap-3 justify-center">
-                      <div className="flex-1">
-                        <p className="text-center text-sm md:text-base font-bold text-gray-200">{match.team1}</p>
-                      </div>
-                      <div className="px-3 py-1 bg-accent/30 text-accent font-bold text-xs rounded-lg">VS</div>
-                      <div className="flex-1">
-                        <p className="text-center text-sm md:text-base font-bold text-gray-200">{match.team2}</p>
-                      </div>
-                    </div>
-                    {match.result && (
-                      <p className="text-xs text-green-300 text-center mt-2 font-bold">
-                        <Trophy className="inline-block h-4 w-4 -mt-0.5 mr-1.5" />{match.result.winner} won by {match.result.margin} {match.result.marginType}
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Status */}
-                  <div className="md:col-span-2">
-                    <div className={`px-4 py-2 rounded-lg border text-xs font-bold text-center ${getStatusColor(match.status)}`}>
-                      {getStatusBadge(match.status)}
-                    </div>
-                  </div>
-
-                  {/* Actions */}
-                  <div className="md:col-span-3">
-                    {/* Primary Actions - Workflow & Management */}
-                    <div className="flex flex-wrap gap-2">
-                      {/* Stage 1 -> Stage 2: Start Match */}
-                      {match.status === 'scheduled' && (
-                        <button
-                          onClick={() => openStartMatchModal(match)}
-                          className="flex-1 flex items-center justify-center gap-1 px-3 py-2 bg-red-500/30 text-red-300 rounded-lg hover:bg-red-500/50 transition-all font-bold text-xs"
-                          title="Start match: Add toss and scorecard URL"
-                        >
-                          <Play className="w-4 h-4" />
-                          Start
-                        </button>
-                      )}
-
-                      {/* Stage 2 -> Stage 3A: Record Team A Score (1st Innings) - Status stays Live */}
-                      {match.status === 'live' && !match.team1_first_innings_runs && (
-                        <button
-                          onClick={() => openFirstInningsModal(match)}
-                          className="flex-1 flex items-center justify-center gap-1 px-3 py-2 bg-blue-500/30 text-blue-300 rounded-lg hover:bg-blue-500/50 transition-all font-bold text-xs"
-                          title="Record Team A score (1st innings)"
-                        >
-                          <Save className="w-4 h-4" />
-                          Team A
-                        </button>
-                      )}
-
-                      {/* Stage 3A -> Stage 3B: Record Team B Score (2nd Innings) - Status stays Live */}
-                      {match.status === 'live' && match.team1_first_innings_runs && !match.team2_first_innings_runs && (
-                        <button
-                          onClick={() => openSecondInningsModal(match)}
-                          className="flex-1 flex items-center justify-center gap-1 px-3 py-2 bg-purple-500/30 text-purple-300 rounded-lg hover:bg-purple-500/50 transition-all font-bold text-xs"
-                          title="Record Team B score (2nd innings)"
-                        >
-                          <Save className="w-4 h-4" />
-                          Team B
-                        </button>
-                      )}
-
-                      {/* Stage 3B -> Stage 4: Finish Match (Live → Completed) */}
-                      {match.status === 'live' && match.team1_first_innings_runs && match.team2_first_innings_runs && (
-                        <button
-                          onClick={() => openFinishMatchModal(match)}
-                          className="flex-1 flex items-center justify-center gap-1 px-3 py-2 bg-green-500/30 text-green-300 rounded-lg hover:bg-green-500/50 transition-all font-bold text-xs"
-                          title="Finish match and record result"
-                        >
-                          <CheckCircle className="w-4 h-4" />
-                          Finish
-                        </button>
-                      )}
-
-                      <button
-                        onClick={() => openEditModal(match)}
-                        className="flex-1 flex items-center justify-center gap-1 px-3 py-2 bg-accent/30 text-accent rounded-lg hover:bg-accent/50 transition-all font-bold text-xs"
-                      >
-                        <Edit2 className="w-4 h-4" />
-                        Edit
-                      </button>
-
-                      <button
-                        onClick={() => handleDeleteMatch(match.id)}
-                        className="flex-1 flex items-center justify-center gap-1 px-3 py-2 bg-red-500/30 text-red-400 rounded-lg hover:bg-red-500/50 transition-all font-bold text-xs"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                        Delete
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </motion.div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Create/Edit Match Modal */}
-      <AnimatePresence>
-        {(showCreateModal || showEditModal) && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50"
-            onClick={() => {
-              setShowCreateModal(false)
-              setShowEditModal(false)
-            }}
-          >
-            <motion.div
-              initial={{ scale: 0.9, opacity: 0, y: 20 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.9, opacity: 0, y: 20 }}
-              className="bg-gradient-to-br from-secondary via-secondary to-primary/30 border-2 border-accent/60 rounded-3xl p-5 sm:p-10 max-w-2xl w-full shadow-2xl shadow-accent/30 max-h-[90svh] overflow-y-auto"
-              onClick={e => e.stopPropagation()}
-              style={{
-                colorScheme: 'dark'
-              }}
-            >
-              <style>{`
-                /* Force white text for all inputs in this modal */
-                input {
-                  color: white !important;
-                  caret-color: white !important;
-                }
-                input::placeholder {
-                  color: rgb(107, 114, 128) !important;
-                }
-                input:-webkit-autofill,
-                input:-webkit-autofill:hover,
-                input:-webkit-autofill:focus,
-                input:-webkit-autofill:active {
-                  -webkit-box-shadow: 0 0 0 30px rgba(15, 23, 42, 0.6) inset !important;
-                  -webkit-text-fill-color: white !important;
-                  color: white !important;
-                }
-                input:focus {
-                  color: white !important;
-                }
-                /* For number inputs */
-                input[type="number"] {
-                  color: white !important;
-                }
-                input[type="text"] {
-                  color: white !important;
-                }
-                input[type="url"] {
-                  color: white !important;
-                }
-                input[type="datetime-local"] {
-                  color: white !important;
-                }
-                /* Select dropdowns */
-                select {
-                  color: white !important;
-                }
-                select option {
-                  color: white !important;
-                  background-color: rgb(30, 41, 59) !important;
-                }
-              `}</style>
-              {/* Header with Icon */}
-              <div className="flex items-center justify-between mb-8">
-                <div className="flex items-center gap-4">
-                  <div className="p-3 bg-gradient-to-br from-accent to-yellow-500 rounded-full">
-                    <Plus className="w-6 h-6 text-primary font-bold" />
-                  </div>
-                  <div>
-                    <h2 className="font-heading text-3xl font-bold bg-gradient-to-r from-accent to-yellow-400 bg-clip-text text-transparent">
-                      {showEditModal ? 'Edit Match' : 'Create New Match'}
+        {/* Matches */}
+        <div className="mt-8">
+          {loading && matches.length === 0 ? (
+            <div className="space-y-3">
+              {[0, 1, 2].map(i => (
+                <div key={i} className="card-dark h-28 animate-pulse" />
+              ))}
+            </div>
+          ) : filteredMatches.length === 0 ? (
+            <div className="card-dark flex flex-col items-center p-12 text-center">
+              <CalendarDays className="h-10 w-10 text-white/30" />
+              <p className="mt-3 font-semibold text-white">{matches.length === 0 ? 'No matches yet' : 'No matches in this view'}</p>
+              <p className="text-sm text-muted">
+                {matches.length === 0 ? 'Create the first fixture to publish the schedule.' : 'Try another filter.'}
+              </p>
+              {matches.length === 0 && (
+                <AdminButton tone="gold" className="mt-5" onClick={openCreate}>
+                  <Plus className="h-4 w-4" /> New match
+                </AdminButton>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-8">
+              {roundGroups.map(group => (
+                <section key={group.key}>
+                  <div className="mb-3 flex items-end justify-between gap-3 border-b border-white/10 pb-2">
+                    <h2 className="flex items-center gap-3 text-2xl text-white">
+                      <span className="h-5 w-1.5 rounded-full bg-gold" /> {group.round}
                     </h2>
-                    <p className="text-gray-400 text-sm mt-1">
-                      {showEditModal ? 'Update match details' : 'Add a new cricket match to the tournament'}
-                    </p>
+                    <span className="text-xs font-semibold uppercase tracking-wider text-muted">
+                      {group.items.length} match{group.items.length === 1 ? '' : 'es'}
+                    </span>
                   </div>
-                </div>
-                <button
-                  onClick={() => {
-                    setShowCreateModal(false)
-                    setShowEditModal(false)
-                  }}
-                  className="p-3 hover:bg-red-500/30 text-red-400 hover:text-red-300 rounded-full transition-all hover:scale-110"
-                >
-                  <X className="w-6 h-6" />
-                </button>
-              </div>
 
-              {/* Form Content */}
-              <div className="space-y-6">
-                {/* Round and Match Number */}
-                <div className="grid grid-cols-2 gap-6">
-                  <div>
-                    <label className="block text-sm font-bold text-accent mb-3 flex items-center gap-2">
-                      <Trophy className="h-4 w-4" />
-                      Round
-                    </label>
-                    <input
-                      type="text"
-                      value={formData.round}
-                      onChange={(e) => setFormData({ ...formData, round: e.target.value })}
-                      className="w-full bg-primary/60 border-2 border-accent/40 hover:border-accent/60 focus:border-accent rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:outline-none transition-all font-semibold"
-                      placeholder="e.g., Round 1"
-                      style={{ color: 'white' }}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-bold text-accent mb-3 flex items-center gap-2">
-                      <Target className="h-4 w-4" />
-                      Match Number
-                    </label>
-                    <input
-                      type="number"
-                      value={formData.match_number}
-                      onChange={(e) => setFormData({ ...formData, match_number: parseInt(e.target.value) || 0 })}
-                      className="w-full bg-primary/60 border-2 border-accent/40 hover:border-accent/60 focus:border-accent rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:outline-none transition-all font-semibold"
-                      placeholder="e.g., 1"
-                      min="1"
-                      style={{ color: 'white' }}
-                    />
-                  </div>
-                </div>
-
-                {/* Teams Section */}
-                <div className="bg-primary/40 border-2 border-accent/30 rounded-2xl p-6">
-                  <h3 className="text-lg font-bold text-accent mb-4 flex items-center gap-2">
-                    <CircleDot className="h-5 w-5" />
-                    Select Teams
-                  </h3>
-
-                  <div className="grid grid-cols-2 gap-6">
-                    {/* Team 1 */}
-                    <div>
-                      <label className="block text-sm font-bold text-blue-300 mb-3">Team 1</label>
-                      {teams.length > 0 ? (
-                        <select
-                          value={formData.team1}
-                          onChange={(e) => setFormData({ ...formData, team1: e.target.value })}
-                          className="w-full bg-blue-500/20 border-2 border-blue-400/60 hover:border-blue-300 focus:border-blue-300 rounded-xl px-4 py-3 text-white font-semibold focus:outline-none transition-all cursor-pointer"
+                  <div className="space-y-3">
+                    {group.items.map(match => {
+                      const action = nextAction(match)
+                      const stage = stageOf(match)
+                      const s1 = score(match.team1_first_innings_runs, match.team1_first_innings_wickets)
+                      const s2 = score(match.team2_first_innings_runs, match.team2_first_innings_wickets)
+                      const winner = match.result?.winner
+                      return (
+                        <motion.article
+                          key={match.id}
+                          layout
+                          initial={{ opacity: 0, y: 8 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          className={cn('card-dark p-4 sm:p-5', match.status === 'live' && 'border-flame/50')}
                         >
-                          <option value="" className="bg-primary text-gray-400">Select Team 1</option>
-                          {teams.map((team, idx) => {
-                            const teamId = team.teamId || team.team_id || team.id || idx
-                            const teamName = team.teamName || team.team_name || team.name || `Team ${teamId}`
-                            return (
-                              <option key={teamId} value={teamName} className="bg-primary text-white">
-                                {teamName}
-                              </option>
-                            )
-                          })}
-                        </select>
-                      ) : teamsLoading ? (
-                        <div className="w-full bg-blue-500/20 border-2 border-blue-400/60 rounded-xl px-4 py-3 text-gray-400 flex items-center justify-center">
-                          <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading teams...
-                        </div>
-                      ) : (
-                        <input
-                          type="text"
-                          value={formData.team1}
-                          onChange={(e) => setFormData({ ...formData, team1: e.target.value })}
-                          className="w-full bg-blue-500/20 border-2 border-blue-400/60 hover:border-blue-300 focus:border-blue-300 rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:outline-none transition-all font-semibold"
-                          placeholder="Enter Team 1 name"
-                          style={{ color: 'white' }}
-                        />
-                      )}
-                    </div>
+                          <div className="flex flex-col gap-4 lg:flex-row lg:items-center">
+                            {/* Match no. + status */}
+                            <div className="flex items-center gap-3 lg:w-44 lg:shrink-0">
+                              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gold font-display text-xl text-ink-900">
+                                {match.match_number}
+                              </span>
+                              <div className="min-w-0">
+                                <p className="text-xs font-bold uppercase tracking-wider text-muted">Match {match.match_number}</p>
+                                {match.status === 'live' ? (
+                                  <span className="mt-1 inline-flex items-center gap-1.5 rounded-full border border-flame/40 bg-flame/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-flame-light">
+                                    <span className="h-1.5 w-1.5 rounded-full bg-flame-light animate-live-dot" /> Live
+                                  </span>
+                                ) : match.status === 'completed' ? (
+                                  <span className="mt-1 inline-flex rounded-full border border-pitch/40 bg-pitch/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-pitch-light">
+                                    Completed
+                                  </span>
+                                ) : (
+                                  <span className="mt-1 inline-flex rounded-full border border-gold/40 bg-gold/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-gold">
+                                    Upcoming
+                                  </span>
+                                )}
+                              </div>
+                            </div>
 
-                    {/* Team 2 */}
-                    <div>
-                      <label className="block text-sm font-bold text-red-300 mb-3">Team 2</label>
-                      {teams.length > 0 ? (
-                        <select
-                          value={formData.team2}
-                          onChange={(e) => setFormData({ ...formData, team2: e.target.value })}
-                          className="w-full bg-red-500/20 border-2 border-red-400/60 hover:border-red-300 focus:border-red-300 rounded-xl px-4 py-3 text-white font-semibold focus:outline-none transition-all cursor-pointer"
-                        >
-                          <option value="" className="bg-primary text-gray-400">Select Team 2</option>
-                          {teams.map((team, idx) => {
-                            const teamId = team.teamId || team.team_id || team.id || idx
-                            const teamName = team.teamName || team.team_name || team.name || `Team ${teamId}`
-                            return (
-                              <option key={teamId} value={teamName} className="bg-primary text-white">
-                                {teamName}
-                              </option>
-                            )
-                          })}
-                        </select>
-                      ) : teamsLoading ? (
-                        <div className="w-full bg-red-500/20 border-2 border-red-400/60 rounded-xl px-4 py-3 text-gray-400 flex items-center justify-center">
-                          <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading teams...
-                        </div>
-                      ) : (
-                        <input
-                          type="text"
-                          value={formData.team2}
-                          onChange={(e) => setFormData({ ...formData, team2: e.target.value })}
-                          className="w-full bg-red-500/20 border-2 border-red-400/60 hover:border-red-300 focus:border-red-300 rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:outline-none transition-all font-semibold"
-                          placeholder="Enter Team 2 name"
-                          style={{ color: 'white' }}
-                        />
-                      )}
-                    </div>
+                            {/* Teams + details */}
+                            <div className="min-w-0 flex-1">
+                              <div className="grid grid-cols-[1fr,auto,1fr] items-center gap-3">
+                                <div className="min-w-0">
+                                  <p className={cn('truncate font-display text-2xl leading-tight', winner === match.team1 ? 'text-gold' : 'text-white')}>
+                                    {match.team1}
+                                  </p>
+                                  {s1 && <p className="font-display text-lg leading-none text-white/80 tabular-nums">{s1}</p>}
+                                </div>
+                                <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-flame-light">vs</span>
+                                <div className="min-w-0 text-right">
+                                  <p className={cn('truncate font-display text-2xl leading-tight', winner === match.team2 ? 'text-gold' : 'text-white')}>
+                                    {match.team2}
+                                  </p>
+                                  {s2 && <p className="font-display text-lg leading-none text-white/80 tabular-nums">{s2}</p>}
+                                </div>
+                              </div>
+
+                              <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-xs text-muted">
+                                {match.result && (
+                                  <span className="flex items-center gap-1.5 font-semibold text-gold">
+                                    <Trophy className="h-3.5 w-3.5" /> {match.result.winner} won by {match.result.margin} {match.result.marginType}
+                                  </span>
+                                )}
+                                {match.scheduled_start_time && (
+                                  <span className="flex items-center gap-1.5">
+                                    <Clock className="h-3.5 w-3.5" /> {fmtTime(match.scheduled_start_time)}
+                                  </span>
+                                )}
+                                {match.toss_winner && (
+                                  <span className="flex items-center gap-1.5">
+                                    <Coins className="h-3.5 w-3.5" /> {match.toss_winner} chose to {match.toss_choice}
+                                  </span>
+                                )}
+                                {match.match_score_url && (
+                                  <a href={match.match_score_url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 text-white/80 hover:text-gold">
+                                    <ExternalLink className="h-3.5 w-3.5" /> Scorecard
+                                  </a>
+                                )}
+                              </div>
+
+                              {/* Workflow progress */}
+                              <div className="mt-3 flex items-center gap-1.5" aria-label={`Progress: step ${stage} of 4`}>
+                                {['Start', '1st inn', '2nd inn', 'Result'].map((label, i) => (
+                                  <span
+                                    key={label}
+                                    title={label}
+                                    className={cn('h-1.5 flex-1 rounded-full', i < stage ? (stage === 4 ? 'bg-pitch' : 'bg-gold') : 'bg-white/10')}
+                                  />
+                                ))}
+                              </div>
+                            </div>
+
+                            {/* Actions */}
+                            <div className="flex shrink-0 items-center gap-2 lg:w-52 lg:justify-end">
+                              {action ? (
+                                <AdminButton
+                                  tone={action.tone === 'pitch' ? 'success' : action.tone === 'flame' ? 'danger' : 'gold'}
+                                  onClick={action.run}
+                                  className={cn('flex-1 lg:flex-none', action.tone === 'flame' && '!border-0 !bg-flame !text-white hover:!bg-flame-dark')}
+                                >
+                                  <action.icon className="h-4 w-4" /> {action.label}
+                                </AdminButton>
+                              ) : (
+                                <span className="flex-1 text-xs text-muted lg:flex-none lg:text-right">Match complete</span>
+                              )}
+
+                              <div className="relative">
+                                <button
+                                  type="button"
+                                  onClick={e => {
+                                    e.stopPropagation()
+                                    setMenuFor(menuFor === match.id ? null : match.id)
+                                  }}
+                                  className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 text-white/80 transition-colors hover:border-white/40 hover:text-white"
+                                  aria-label={`More actions for match ${match.match_number}`}
+                                  aria-haspopup="menu"
+                                  aria-expanded={menuFor === match.id}
+                                >
+                                  <MoreHorizontal className="h-5 w-5" />
+                                </button>
+                                <AnimatePresence>
+                                  {menuFor === match.id && (
+                                    <motion.div
+                                      initial={{ opacity: 0, y: -6, scale: 0.97 }}
+                                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                                      exit={{ opacity: 0, y: -6, scale: 0.97 }}
+                                      transition={{ duration: 0.12 }}
+                                      className="absolute right-0 top-full z-30 mt-2 w-56 overflow-hidden rounded-xl border border-white/10 bg-ink-800 py-1 shadow-card-dark"
+                                      role="menu"
+                                      onClick={e => e.stopPropagation()}
+                                    >
+                                      {[
+                                        { label: 'Edit details', icon: Edit2, run: () => openEditModal(match) },
+                                        { label: 'Toss', icon: Coins, run: () => openTossModal(match) },
+                                        { label: 'Scores', icon: BarChart3, run: () => openScoresModal(match) },
+                                        { label: 'Scorecard link', icon: LinkIcon, run: () => openScoreUrlModal(match) },
+                                        { label: 'Timing', icon: Clock, run: () => openTimingModal(match) },
+                                        { label: 'Result', icon: Trophy, run: () => openResultModal(match) },
+                                      ].map(item => (
+                                        <button
+                                          key={item.label}
+                                          type="button"
+                                          role="menuitem"
+                                          onClick={() => {
+                                            setMenuFor(null)
+                                            item.run()
+                                          }}
+                                          className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm text-white/85 hover:bg-white/5 hover:text-white"
+                                        >
+                                          <item.icon className="h-4 w-4 text-white/50" /> {item.label}
+                                        </button>
+                                      ))}
+                                      <div className="my-1 border-t border-white/10" />
+                                      <p className="px-4 pb-1 pt-1.5 text-[10px] font-bold uppercase tracking-wider text-white/40">Set status</p>
+                                      {(['scheduled', 'live', 'completed'] as const)
+                                        .filter(st => st !== match.status)
+                                        .map(st => (
+                                          <button
+                                            key={st}
+                                            type="button"
+                                            role="menuitem"
+                                            onClick={() => {
+                                              setMenuFor(null)
+                                              void handleUpdateStatus(match.id, st)
+                                            }}
+                                            className="flex w-full items-center gap-3 px-4 py-2 text-left text-sm text-white/85 hover:bg-white/5 hover:text-white"
+                                          >
+                                            <span className={cn('h-2 w-2 rounded-full', st === 'live' ? 'bg-flame-light' : st === 'completed' ? 'bg-pitch-light' : 'bg-gold')} />
+                                            {st === 'scheduled' ? 'Upcoming' : st === 'live' ? 'Live' : 'Completed'}
+                                          </button>
+                                        ))}
+                                      <div className="my-1 border-t border-white/10" />
+                                      <button
+                                        type="button"
+                                        role="menuitem"
+                                        onClick={() => {
+                                          setMenuFor(null)
+                                          void handleDeleteMatch(match.id)
+                                        }}
+                                        className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm text-flame-light hover:bg-flame/10"
+                                      >
+                                        <Trash2 className="h-4 w-4" /> Delete match
+                                      </button>
+                                    </motion.div>
+                                  )}
+                                </AnimatePresence>
+                              </div>
+                            </div>
+                          </div>
+                        </motion.article>
+                      )
+                    })}
                   </div>
-                </div>
+                </section>
+              ))}
+            </div>
+          )}
+        </div>
+      </main>
 
-                {/* Scheduled Start Time */}
+      {/* ============================ Notifications ============================ */}
+      <Portal>
+        <div className="pointer-events-none fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-[70] flex w-[calc(100vw-2rem)] max-w-sm flex-col gap-2" aria-live="polite">
+          <AnimatePresence>
+            {success && (
+              <motion.div
+                key="ok"
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, x: 24 }}
+                className="pointer-events-auto flex items-start gap-3 rounded-xl border border-pitch/50 bg-ink-800 p-4 text-pitch-light shadow-card-dark"
+                role="status"
+              >
+                <CheckCircle className="mt-0.5 h-5 w-5 shrink-0" />
+                <p className="flex-1 text-sm text-white">{success}</p>
+              </motion.div>
+            )}
+            {error && (
+              <motion.div
+                key="err"
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, x: 24 }}
+                className="pointer-events-auto flex items-start gap-3 rounded-xl border border-flame/50 bg-ink-800 p-4 text-flame-light shadow-card-dark"
+                role="alert"
+              >
+                <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" />
+                <p className="flex-1 text-sm text-white">{error}</p>
+                <button type="button" onClick={() => setError(null)} className="text-white/50 hover:text-white" aria-label="Dismiss">
+                  <X className="h-4 w-4" />
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      </Portal>
+
+      {/* ============================ Modals ============================ */}
+
+      {/* Create / Edit match */}
+      <Modal
+        open={showCreateModal || showEditModal}
+        onClose={() => {
+          setShowCreateModal(false)
+          setShowEditModal(false)
+        }}
+        icon={showEditModal ? Edit2 : Plus}
+        title={showEditModal ? 'Edit match' : 'New match'}
+        subtitle={showEditModal ? 'Update round, teams or time' : 'Add a fixture to the schedule'}
+        primary={{ label: showEditModal ? 'Save changes' : 'Create match', onClick: showEditModal ? handleUpdateMatch : handleCreateMatch }}
+      >
+        <div className="grid gap-4 sm:grid-cols-[1fr,8rem]">
+          <div>
+            <label className={labelCls}>Round</label>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {[
+                ...ROUND_PRESETS,
+                ...(ROUND_PRESETS.some(p => p.round === formData.round) || !formData.round
+                  ? []
+                  : [{ round: formData.round, round_number: formData.round_number }]),
+              ].map(p => (
+                <ChoiceButton
+                  key={p.round}
+                  active={formData.round === p.round}
+                  onClick={() => setFormData({ ...formData, round: p.round, round_number: p.round_number })}
+                >
+                  {p.round}
+                </ChoiceButton>
+              ))}
+            </div>
+          </div>
+          <div>
+            <label className={labelCls} htmlFor="match-no">Match no.</label>
+            <input
+              id="match-no"
+              type="number"
+              min={1}
+              value={formData.match_number || ''}
+              onChange={e => setFormData({ ...formData, match_number: parseInt(e.target.value) || 0 })}
+              className={inputCls}
+            />
+          </div>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          {(['team1', 'team2'] as const).map((key, i) => (
+            <div key={key}>
+              <label className={labelCls} htmlFor={`sel-${key}`}>Team {i + 1}</label>
+              {teams.length > 0 ? (
+                <select
+                  id={`sel-${key}`}
+                  value={formData[key]}
+                  onChange={e => setFormData({ ...formData, [key]: e.target.value })}
+                  className={inputCls}
+                >
+                  <option value="">Select team {i + 1}</option>
+                  {teams.map((team, idx) => {
+                    const name = teamName(team, idx)
+                    return (
+                      <option key={`${name}-${idx}`} value={name} disabled={name === formData[i === 0 ? 'team2' : 'team1']}>
+                        {name}
+                      </option>
+                    )
+                  })}
+                </select>
+              ) : teamsLoading ? (
+                <div className={cn(inputCls, 'flex items-center gap-2 text-muted-dark')}>
+                  <Loader2 className="h-4 w-4 animate-spin" /> Loading teams…
+                </div>
+              ) : (
+                <input
+                  id={`sel-${key}`}
+                  type="text"
+                  value={formData[key]}
+                  onChange={e => setFormData({ ...formData, [key]: e.target.value })}
+                  placeholder={`Team ${i + 1} name`}
+                  className={inputCls}
+                />
+              )}
+            </div>
+          ))}
+        </div>
+
+        <div>
+          <label className={labelCls} htmlFor="sched-time">Scheduled start <span className="font-normal text-muted-dark">(optional)</span></label>
+          <input
+            id="sched-time"
+            type="datetime-local"
+            value={formData.scheduled_start_time || ''}
+            onChange={e => setFormData({ ...formData, scheduled_start_time: e.target.value })}
+            className={inputCls}
+          />
+        </div>
+
+        {formData.team1 && formData.team2 && (
+          <div className="rounded-xl bg-ink p-4 text-center text-white">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-gold">
+              {formData.round} · Match {formData.match_number || '—'}
+            </p>
+            <p className="mt-1 font-display text-2xl leading-tight">
+              {formData.team1} <span className="mx-2 text-base text-flame-light">vs</span> {formData.team2}
+            </p>
+          </div>
+        )}
+      </Modal>
+
+      {/* Start match (toss + scorecard) */}
+      <Modal
+        open={showStartMatchModal && !!editingMatch}
+        onClose={() => setShowStartMatchModal(false)}
+        icon={Play}
+        accent="flame"
+        title="Start match"
+        subtitle={editingMatch ? `${editingMatch.team1} vs ${editingMatch.team2}` : ''}
+        primary={{ label: 'Start match', onClick: handleStartMatch }}
+      >
+        {editingMatch && (
+          <>
+            <div>
+              <label className={labelCls}>Toss won by</label>
+              <div className="grid grid-cols-2 gap-2">
+                {[editingMatch.team1, editingMatch.team2].map(t => (
+                  <ChoiceButton key={t} active={startMatchForm.toss_winner === t} onClick={() => setStartMatchForm({ ...startMatchForm, toss_winner: t })}>
+                    {t}
+                  </ChoiceButton>
+                ))}
+              </div>
+            </div>
+            <div>
+              <label className={labelCls}>Chose to</label>
+              <div className="grid grid-cols-2 gap-2">
+                {(['bat', 'bowl'] as const).map(c => (
+                  <ChoiceButton key={c} active={startMatchForm.toss_choice === c} onClick={() => setStartMatchForm({ ...startMatchForm, toss_choice: c })}>
+                    {c === 'bat' ? 'Bat first' : 'Bowl first'}
+                  </ChoiceButton>
+                ))}
+              </div>
+            </div>
+            <div>
+              <label className={labelCls} htmlFor="start-url">Scorecard link</label>
+              <input
+                id="start-url"
+                type="url"
+                inputMode="url"
+                value={startMatchForm.match_score_url}
+                onChange={e => setStartMatchForm({ ...startMatchForm, match_score_url: e.target.value })}
+                placeholder="https://cricheroes.com/…"
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls} htmlFor="start-time">Actual start time</label>
+              <input
+                id="start-time"
+                type="datetime-local"
+                value={startMatchForm.actual_start_time}
+                onChange={e => setStartMatchForm({ ...startMatchForm, actual_start_time: e.target.value })}
+                className={inputCls}
+              />
+            </div>
+          </>
+        )}
+      </Modal>
+
+      {/* 1st / 2nd innings */}
+      {([
+        {
+          open: showFirstInningsModal,
+          close: () => setShowFirstInningsModal(false),
+          title: '1st innings score',
+          form: firstInningsForm,
+          set: setFirstInningsForm,
+          save: handleRecordFirstInnings,
+        },
+        {
+          open: showSecondInningsModal,
+          close: () => setShowSecondInningsModal(false),
+          title: '2nd innings score',
+          form: secondInningsForm,
+          set: setSecondInningsForm,
+          save: handleRecordSecondInnings,
+        },
+      ] as const).map(cfg => (
+        <Modal
+          key={cfg.title}
+          open={cfg.open && !!editingMatch}
+          onClose={cfg.close}
+          icon={BarChart3}
+          title={cfg.title}
+          subtitle={editingMatch ? `${editingMatch.team1} vs ${editingMatch.team2}` : ''}
+          primary={{ label: 'Save score', onClick: cfg.save }}
+        >
+          {editingMatch && (
+            <>
+              <div>
+                <label className={labelCls}>Batting team</label>
+                <div className="grid grid-cols-2 gap-2">
+                  {[editingMatch.team1, editingMatch.team2].map(t => (
+                    <ChoiceButton key={t} active={cfg.form.batting_team === t} onClick={() => cfg.set({ ...cfg.form, batting_team: t })}>
+                      {t}
+                    </ChoiceButton>
+                  ))}
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-bold text-purple-300 mb-3 flex items-center gap-2">
-                    <Clock className="h-5 w-5 shrink-0 text-purple-200" />
-                    Scheduled Start Time (Optional)
-                  </label>
+                  <label className={labelCls}>Runs</label>
                   <input
-                    type="datetime-local"
-                    value={formData.scheduled_start_time || ''}
-                    onChange={(e) => setFormData({ ...formData, scheduled_start_time: e.target.value })}
-                    className="w-full bg-purple-500/20 border-2 border-purple-400/60 hover:border-purple-300 focus:border-purple-300 rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:outline-none transition-all font-semibold"
-                    style={{ color: 'white' }}
-                  />
-                  <p className="text-xs text-purple-300/60 mt-2">Set when this match should start</p>
-                </div>
-
-                {/* Team Match Preview */}
-                {formData.team1 && formData.team2 && (
-                  <motion.div
-                    initial={{ opacity: 0, y: -10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="bg-gradient-to-r from-blue-500/20 via-purple-500/20 to-red-500/20 border-2 border-accent/50 rounded-2xl p-6 text-center"
-                  >
-                    <p className="text-gray-300 text-sm mb-2">Match Preview</p>
-                    <div className="flex items-center justify-center gap-4">
-                      <div className="flex-1 bg-blue-500/30 rounded-lg py-2 px-3 border border-blue-400/60">
-                        <p className="font-bold text-blue-200">{formData.team1}</p>
-                      </div>
-                      <div className="px-4 py-2 bg-accent/30 rounded-lg border border-accent/60">
-                        <p className="font-bold text-accent">VS</p>
-                      </div>
-                      <div className="flex-1 bg-red-500/30 rounded-lg py-2 px-3 border border-red-400/60">
-                        <p className="font-bold text-red-200">{formData.team2}</p>
-                      </div>
-                    </div>
-                    {formData.round && <p className="text-accent text-xs font-bold mt-3"><Trophy className="inline-block h-4 w-4 -mt-0.5 mr-1.5" />{formData.round} - Match {formData.match_number}</p>}
-                  </motion.div>
-                )}
-
-                {/* Action Buttons */}
-                <div className="flex gap-4 pt-6 border-t border-accent/30">
-                  <button
-                    onClick={() => {
-                      setShowCreateModal(false)
-                      setShowEditModal(false)
-                    }}
-                    className="flex-1 px-6 py-3 bg-gray-700 hover:bg-gray-600 text-white rounded-xl font-bold transition-all transform hover:scale-105 active:scale-95"
-                  >
-                    <X className="inline-block h-4 w-4 -mt-0.5 mr-1" /> Cancel
-                  </button>
-                  <button
-                    onClick={showEditModal ? handleUpdateMatch : handleCreateMatch}
-                    className="flex-1 px-6 py-3 bg-gradient-to-r from-accent to-yellow-500 hover:from-accent hover:to-yellow-400 text-primary rounded-xl font-bold shadow-lg shadow-accent/50 transition-all transform hover:scale-105 active:scale-95"
-                  >
-                    <Check className="inline-block h-4 w-4 -mt-0.5 mr-1" />{showEditModal ? 'Update Match' : 'Create Match'}
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Result Modal */}
-      <AnimatePresence>
-        {showResultModal && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50"
-            onClick={() => setShowResultModal(false)}
-          >
-            <motion.div
-              initial={{ scale: 0.9, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.9, opacity: 0 }}
-              className="bg-secondary border-2 border-green-400/40 rounded-2xl p-5 sm:p-8 max-w-2xl w-full max-h-[90svh] overflow-y-auto"
-              onClick={e => e.stopPropagation()}
-            >
-              <div className="flex items-center justify-between mb-6">
-                <h2 className="font-heading text-2xl text-green-300">Set Match Result</h2>
-                <button
-                  onClick={() => setShowResultModal(false)}
-                  className="p-2 hover:bg-gray-700 rounded-lg transition-all"
-                >
-                  <X className="w-5 h-5 text-gray-400" />
-                </button>
-              </div>
-
-              <div className="space-y-5">
-                {/* Cricket Rules Guide */}
-                <div className="bg-blue-500/10 border border-blue-400/30 rounded-lg p-4 text-xs text-blue-200">
-                  <p className="font-bold mb-2"><ClipboardList className="inline-block h-4 w-4 -mt-0.5 mr-1.5" />Cricket Result Rules:</p>
-                  <ul className="space-y-1 text-blue-100">
-                    <li>• <span className="font-semibold">Batting First (Defense):</span> Team sets target, wins if opposition doesn't reach their score</li>
-                    <li>• <span className="font-semibold">Chasing (Offense):</span> Team chases opposition's score, wins by reaching or exceeding it</li>
-                    <li>• <span className="font-semibold">Win by Runs:</span> Opposition falls short by X runs (margin = runs difference)</li>
-                    <li>• <span className="font-semibold">Win by Wickets:</span> Chasing team wins with X wickets remaining (margin = wickets left)</li>
-                  </ul>
-                </div>
-
-                {/* Winning Team */}
-                <div>
-                  <label className="block text-sm font-bold text-green-300 mb-2"><Trophy className="inline-block h-4 w-4 -mt-0.5 mr-1.5" />Which Team Won?</label>
-                  <select
-                    value={resultForm.winner}
-                    onChange={(e) => setResultForm({ ...resultForm, winner: e.target.value })}
-                    className="w-full bg-primary/50 border border-gray-600 rounded-lg px-4 py-2 text-white focus:border-green-400 outline-none font-semibold"
-                  >
-                    <option value="">Select winning team</option>
-                    {editingMatch && (
-                      <>
-                        <option value={editingMatch.team1}>{editingMatch.team1}</option>
-                        <option value={editingMatch.team2}>{editingMatch.team2}</option>
-                      </>
-                    )}
-                  </select>
-                </div>
-
-                {/* How They Won */}
-                <div>
-                  <label className="block text-sm font-bold text-green-300 mb-2"><Zap className="inline-block h-4 w-4 -mt-0.5 mr-1.5" />How They Won?</label>
-                  <select
-                    value={resultForm.wonByBattingFirst ? 'batting' : 'chasing'}
-                    onChange={(e) => {
-                      const isBatting = e.target.value === 'batting'
-                      setResultForm({ 
-                        ...resultForm, 
-                        wonByBattingFirst: isBatting,
-                        marginType: isBatting ? 'runs' : 'wickets' // Auto-set margin type
-                      })
-                    }}
-                    className="w-full bg-primary/50 border border-gray-600 rounded-lg px-4 py-2 text-white focus:border-green-400 outline-none"
-                  >
-                    <option value="batting">Batting First (Opposition fell short)</option>
-                    <option value="chasing">Chasing (Completed the target)</option>
-                  </select>
-                  <p className="text-xs text-gray-400 mt-2">
-                    {resultForm.wonByBattingFirst 
-                      ? "Opposition couldn't reach your score. Enter the runs difference below."
-                      : "You chased opposition's total. Enter remaining wickets below."}
-                  </p>
-                </div>
-
-                {/* Margin Input */}
-                <div>
-                  <label className="block text-sm font-bold text-green-300 mb-2">
-                    {resultForm.wonByBattingFirst 
-                      ? 'Runs Difference' 
-                      : 'Wickets Remaining'}
-                  </label>
-                  <div className="flex gap-3">
-                    <input
-                      type="number"
-                      value={resultForm.margin}
-                      onChange={(e) => setResultForm({ ...resultForm, margin: Math.max(0, parseInt(e.target.value) || 0) })}
-                      className="flex-1 bg-primary/50 border border-gray-600 rounded-lg px-4 py-2 text-white focus:border-green-400 outline-none"
-                      placeholder={resultForm.wonByBattingFirst ? 'e.g., 45 (runs)' : 'e.g., 3 (wickets)'}
-                      min="0"
-                      max={resultForm.wonByBattingFirst ? 999 : 10}
-                    />
-                    <div className="flex items-center gap-2 px-3 py-2 bg-green-500/20 border border-green-400/50 rounded-lg">
-                      <span className="text-green-300 font-bold text-lg">
-                        {resultForm.wonByBattingFirst ? '▼' : '◆'}
-                      </span>
-                      <span className="text-green-200 font-semibold">
-                        {resultForm.wonByBattingFirst ? 'Runs' : 'Wickets'}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Result Preview */}
-                {resultForm.winner && resultForm.margin > 0 && (
-                  <div className="bg-green-500/10 border border-green-400/40 rounded-lg p-4">
-                    <p className="text-sm font-bold text-green-300 mb-2"><CheckCircle className="inline-block h-4 w-4 -mt-0.5 mr-1.5" />Result Preview:</p>
-                    <div className="text-green-200 space-y-1 text-sm">
-                      <p>
-                        <span className="font-bold">{resultForm.winner}</span>
-                        {resultForm.wonByBattingFirst 
-                          ? ` won by ${resultForm.margin} runs (batting first)`
-                          : ` won by ${resultForm.margin} wicket${resultForm.margin !== 1 ? 's' : ''} (chasing)`}
-                      </p>
-                    </div>
-                  </div>
-                )}
-
-                <div className="flex gap-4 pt-4">
-                  <button
-                    onClick={() => setShowResultModal(false)}
-                    className="flex-1 px-6 py-3 bg-gray-700 text-white rounded-lg font-bold hover:bg-gray-600 transition-all"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    onClick={() => editingMatch && handleSetResult(editingMatch.id)}
-                    className="flex-1 px-6 py-3 bg-green-600 text-white rounded-lg font-bold hover:bg-green-700 transition-all"
-                  >
-                    Save Result
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Toss Modal */}
-      <AnimatePresence>
-        {showTossModal && editingMatch && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50"
-            onClick={() => setShowTossModal(false)}
-          >
-            <motion.div
-              initial={{ scale: 0.9, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.9, opacity: 0 }}
-              className="bg-secondary border-2 border-blue-400/40 rounded-2xl p-5 sm:p-8 max-w-md w-full max-h-[90svh] overflow-y-auto"
-              onClick={e => e.stopPropagation()}
-            >
-              <div className="flex items-center justify-between mb-6">
-                <h2 className="font-heading text-2xl text-blue-300"><Coins className="inline-block h-6 w-6 -mt-1 mr-2" />Toss Details</h2>
-                <button
-                  onClick={() => setShowTossModal(false)}
-                  className="p-2 hover:bg-gray-700 rounded-lg transition-all"
-                >
-                  <X className="w-5 h-5 text-gray-400" />
-                </button>
-              </div>
-
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-sm font-bold text-blue-300 mb-2">Toss Winner</label>
-                  <select
-                    value={tossForm.toss_winner}
-                    onChange={(e) => setTossForm({ ...tossForm, toss_winner: e.target.value })}
-                    className="w-full bg-primary/50 border border-gray-600 rounded-lg px-4 py-2 text-white focus:border-blue-400 outline-none"
-                  >
-                    <option value="">Select winner</option>
-                    <option value={editingMatch.team1}>{editingMatch.team1}</option>
-                    <option value={editingMatch.team2}>{editingMatch.team2}</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-bold text-blue-300 mb-2">Toss Choice</label>
-                  <select
-                    value={tossForm.toss_choice}
-                    onChange={(e) => setTossForm({ ...tossForm, toss_choice: e.target.value as 'bat' | 'bowl' })}
-                    className="w-full bg-primary/50 border border-gray-600 rounded-lg px-4 py-2 text-white focus:border-blue-400 outline-none"
-                  >
-                    <option value="bat">Bat</option>
-                    <option value="bowl">Bowl</option>
-                  </select>
-                </div>
-
-                <div className="flex gap-4 pt-4">
-                  <button
-                    onClick={() => setShowTossModal(false)}
-                    className="flex-1 px-6 py-3 bg-gray-700 text-white rounded-lg font-bold hover:bg-gray-600 transition-all"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    onClick={() => handleUpdateToss(editingMatch.id)}
-                    className="flex-1 px-6 py-3 bg-blue-600 text-white rounded-lg font-bold hover:bg-blue-700 transition-all"
-                  >
-                    Update Toss
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Scores Modal */}
-      <AnimatePresence>
-        {showScoresModal && editingMatch && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50"
-            onClick={() => setShowScoresModal(false)}
-          >
-            <motion.div
-              initial={{ scale: 0.9, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.9, opacity: 0 }}
-              className="bg-secondary border-2 border-orange-400/40 rounded-2xl p-5 sm:p-8 max-w-md w-full max-h-[90svh] overflow-y-auto"
-              onClick={e => e.stopPropagation()}
-            >
-              <div className="flex items-center justify-between mb-6">
-                <h2 className="font-heading text-2xl text-orange-300"><CircleDot className="inline-block h-6 w-6 -mt-1 mr-2" />Innings Scores</h2>
-                <button
-                  onClick={() => setShowScoresModal(false)}
-                  className="p-2 hover:bg-gray-700 rounded-lg transition-all"
-                >
-                  <X className="w-5 h-5 text-gray-400" />
-                </button>
-              </div>
-
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-sm font-bold text-orange-300 mb-2">{editingMatch.team1} - Innings Score</label>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs text-orange-300/70 mb-1">Runs</label>
-                      <input
-                        type="number"
-                        value={scoresForm.team1_runs}
-                        onChange={(e) => setScoresForm({ ...scoresForm, team1_runs: e.target.value })}
-                        className="w-full bg-primary/50 border border-gray-600 rounded-lg px-4 py-2 text-white focus:border-orange-400 outline-none"
-                        placeholder="0-999"
-                        min="0"
-                        max="999"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs text-orange-300/70 mb-1">Wickets</label>
-                      <select
-                        value={scoresForm.team1_wickets}
-                        onChange={(e) => setScoresForm({ ...scoresForm, team1_wickets: e.target.value })}
-                        className="w-full bg-primary/50 border border-gray-600 rounded-lg px-4 py-2 text-white focus:border-orange-400 outline-none"
-                      >
-                        {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((w) => (
-                          <option key={w} value={w}>
-                            {w}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-                  {scoresForm.team1_runs && (
-                    <p className="text-xs text-orange-300/70 mt-2">Score: <span className="font-bold text-orange-300">{scoresForm.team1_runs}-{scoresForm.team1_wickets}</span></p>
-                  )}
-                </div>
-
-                <div>
-                  <label className="block text-sm font-bold text-orange-300 mb-2">{editingMatch.team2} - Innings Score</label>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs text-orange-300/70 mb-1">Runs</label>
-                      <input
-                        type="number"
-                        value={scoresForm.team2_runs}
-                        onChange={(e) => setScoresForm({ ...scoresForm, team2_runs: e.target.value })}
-                        className="w-full bg-primary/50 border border-gray-600 rounded-lg px-4 py-2 text-white focus:border-orange-400 outline-none"
-                        placeholder="0-999"
-                        min="0"
-                        max="999"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs text-orange-300/70 mb-1">Wickets</label>
-                      <select
-                        value={scoresForm.team2_wickets}
-                        onChange={(e) => setScoresForm({ ...scoresForm, team2_wickets: e.target.value })}
-                        className="w-full bg-primary/50 border border-gray-600 rounded-lg px-4 py-2 text-white focus:border-orange-400 outline-none"
-                      >
-                        {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((w) => (
-                          <option key={w} value={w}>
-                            {w}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-                  {scoresForm.team2_runs && (
-                    <p className="text-xs text-orange-300/70 mt-2">Score: <span className="font-bold text-orange-300">{scoresForm.team2_runs}-{scoresForm.team2_wickets}</span></p>
-                  )}
-                </div>
-
-                <div className="flex gap-4 pt-4">
-                  <button
-                    onClick={() => setShowScoresModal(false)}
-                    className="flex-1 px-6 py-3 bg-gray-700 text-white rounded-lg font-bold hover:bg-gray-600 transition-all"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    onClick={() => handleUpdateScores(editingMatch.id)}
-                    className="flex-1 px-6 py-3 bg-orange-600 text-white rounded-lg font-bold hover:bg-orange-700 transition-all"
-                  >
-                    Update Scores
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Timing Modal */}
-      <AnimatePresence>
-        {showTimingModal && editingMatch && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50"
-            onClick={() => setShowTimingModal(false)}
-          >
-            <motion.div
-              initial={{ scale: 0.9, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.9, opacity: 0 }}
-              className="bg-secondary border-2 border-purple-400/40 rounded-2xl p-5 sm:p-8 max-w-md w-full max-h-[90svh] overflow-y-auto"
-              onClick={e => e.stopPropagation()}
-            >
-              <div className="flex items-center justify-between mb-6">
-                <h2 className="font-heading text-2xl text-purple-300">
-                  <Clock className="w-6 h-6 inline mr-2" />
-                  Match Timing
-                </h2>
-                <button
-                  onClick={() => setShowTimingModal(false)}
-                  className="p-2 hover:bg-gray-700 rounded-lg transition-all"
-                >
-                  <X className="w-5 h-5 text-gray-400" />
-                </button>
-              </div>
-
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-sm font-bold text-purple-300 mb-2">Scheduled Start Time</label>
-                  <input
-                    type="datetime-local"
-                    value={timingForm.scheduled_start_time}
-                    onChange={(e) => setTimingForm({ ...timingForm, scheduled_start_time: e.target.value })}
-                    className="w-full bg-primary/50 border border-gray-600 rounded-lg px-4 py-2 text-white focus:border-purple-400 outline-none"
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    max={999}
+                    value={cfg.form.runs || ''}
+                    onChange={e => cfg.set({ ...cfg.form, runs: parseInt(e.target.value) || 0 })}
+                    className={cn(inputCls, 'font-display text-2xl')}
                   />
                 </div>
-
                 <div>
-                  <label className="block text-sm font-bold text-purple-300 mb-2">Actual Start Time</label>
+                  <label className={labelCls}>Wickets</label>
                   <input
-                    type="datetime-local"
-                    value={timingForm.actual_start_time}
-                    onChange={(e) => setTimingForm({ ...timingForm, actual_start_time: e.target.value })}
-                    className="w-full bg-primary/50 border border-gray-600 rounded-lg px-4 py-2 text-white focus:border-purple-400 outline-none"
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    max={10}
+                    value={cfg.form.wickets}
+                    onChange={e => cfg.set({ ...cfg.form, wickets: Math.min(10, parseInt(e.target.value) || 0) })}
+                    className={cn(inputCls, 'font-display text-2xl')}
                   />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-bold text-purple-300 mb-2">Match End Time</label>
-                  <input
-                    type="datetime-local"
-                    value={timingForm.match_end_time}
-                    onChange={(e) => setTimingForm({ ...timingForm, match_end_time: e.target.value })}
-                    className="w-full bg-primary/50 border border-gray-600 rounded-lg px-4 py-2 text-white focus:border-purple-400 outline-none"
-                  />
-                </div>
-
-                <div className="flex gap-4 pt-4">
-                  <button
-                    onClick={() => setShowTimingModal(false)}
-                    className="flex-1 px-6 py-3 bg-gray-700 text-white rounded-lg font-bold hover:bg-gray-600 transition-all"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    onClick={() => handleUpdateTiming(editingMatch.id)}
-                    className="flex-1 px-6 py-3 bg-purple-600 text-white rounded-lg font-bold hover:bg-purple-700 transition-all"
-                  >
-                    Update Timing
-                  </button>
                 </div>
               </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+              <p className="rounded-xl bg-surface px-4 py-3 text-center font-display text-3xl text-ink tabular-nums">
+                {cfg.form.runs || 0}/{cfg.form.wickets || 0}
+              </p>
+            </>
+          )}
+        </Modal>
+      ))}
 
-      {/* Score URL Modal */}
-      <AnimatePresence>
-        {showScoreUrlModal && editingMatch && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50"
-            onClick={() => setShowScoreUrlModal(false)}
-          >
-            <motion.div
-              initial={{ scale: 0.9, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.9, opacity: 0 }}
-              className="bg-secondary border-2 border-cyan-400/40 rounded-2xl p-5 sm:p-8 max-w-md w-full max-h-[90svh] overflow-y-auto"
-              onClick={e => e.stopPropagation()}
-            >
-              <div className="flex items-center justify-between mb-6">
-                <h2 className="font-heading text-2xl text-cyan-300">
-                  <LinkIcon className="w-6 h-6 inline mr-2" />
-                  Scorecard URL
-                </h2>
-                <button
-                  onClick={() => setShowScoreUrlModal(false)}
-                  className="p-2 hover:bg-gray-700 rounded-lg transition-all"
+      {/* Finish match */}
+      <Modal
+        open={showFinishMatchModal && !!editingMatch}
+        onClose={() => setShowFinishMatchModal(false)}
+        icon={Flag}
+        accent="pitch"
+        title="Finish match"
+        subtitle={editingMatch ? `${editingMatch.team1} vs ${editingMatch.team2}` : ''}
+        primary={{ label: 'Finish match', onClick: handleFinishMatch }}
+      >
+        {editingMatch && (
+          <>
+            <div className="grid grid-cols-2 gap-2 rounded-xl bg-ink p-4 text-white">
+              {[
+                { t: editingMatch.team1, s: score(editingMatch.team1_first_innings_runs, editingMatch.team1_first_innings_wickets) },
+                { t: editingMatch.team2, s: score(editingMatch.team2_first_innings_runs, editingMatch.team2_first_innings_wickets) },
+              ].map((x, i) => (
+                <div key={x.t} className={i === 1 ? 'text-right' : ''}>
+                  <p className="truncate text-xs text-white/60">{x.t}</p>
+                  <p className="font-display text-3xl leading-none tabular-nums">{x.s || '—'}</p>
+                </div>
+              ))}
+            </div>
+            <div>
+              <label className={labelCls}>Winner</label>
+              <div className="grid grid-cols-2 gap-2">
+                {[editingMatch.team1, editingMatch.team2].map(t => (
+                  <ChoiceButton key={t} active={finishMatchForm.winner === t} onClick={() => setFinishMatchForm({ ...finishMatchForm, winner: t })}>
+                    {t}
+                  </ChoiceButton>
+                ))}
+              </div>
+            </div>
+            <div className="grid grid-cols-[1fr,8rem] gap-4">
+              <div>
+                <label className={labelCls}>Won by</label>
+                <div className="grid grid-cols-2 gap-2">
+                  {(['runs', 'wickets'] as const).map(mt => (
+                    <ChoiceButton key={mt} active={finishMatchForm.margin_type === mt} onClick={() => setFinishMatchForm({ ...finishMatchForm, margin_type: mt })}>
+                      {mt === 'runs' ? 'Runs' : 'Wickets'}
+                    </ChoiceButton>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <label className={labelCls}>Margin</label>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={finishMatchForm.margin_type === 'wickets' ? 10 : 999}
+                  value={finishMatchForm.margin || ''}
+                  onChange={e => setFinishMatchForm({ ...finishMatchForm, margin: parseInt(e.target.value) || 0 })}
+                  className={cn(inputCls, 'font-display text-2xl')}
+                />
+              </div>
+            </div>
+            <div>
+              <label className={labelCls} htmlFor="end-time">Match end time</label>
+              <input
+                id="end-time"
+                type="datetime-local"
+                value={finishMatchForm.match_end_time}
+                onChange={e => setFinishMatchForm({ ...finishMatchForm, match_end_time: e.target.value })}
+                className={inputCls}
+              />
+            </div>
+            {finishMatchForm.winner && finishMatchForm.margin > 0 && (
+              <p className="flex items-center gap-2 rounded-xl bg-pitch/10 px-4 py-3 text-sm font-semibold text-pitch-dark">
+                <Trophy className="h-4 w-4" /> {finishMatchForm.winner} won by {finishMatchForm.margin} {finishMatchForm.margin_type}
+              </p>
+            )}
+          </>
+        )}
+      </Modal>
+
+      {/* --- Corrections (from the "More" menu) --- */}
+
+      {/* Toss */}
+      <Modal
+        open={showTossModal && !!editingMatch}
+        onClose={() => setShowTossModal(false)}
+        icon={Coins}
+        title="Toss"
+        subtitle={editingMatch ? `${editingMatch.team1} vs ${editingMatch.team2}` : ''}
+        primary={{ label: 'Save toss', onClick: () => editingMatch && handleUpdateToss(editingMatch.id) }}
+      >
+        {editingMatch && (
+          <>
+            <div>
+              <label className={labelCls}>Toss won by</label>
+              <div className="grid grid-cols-2 gap-2">
+                {[editingMatch.team1, editingMatch.team2].map(t => (
+                  <ChoiceButton key={t} active={tossForm.toss_winner === t} onClick={() => setTossForm({ ...tossForm, toss_winner: t })}>
+                    {t}
+                  </ChoiceButton>
+                ))}
+              </div>
+            </div>
+            <div>
+              <label className={labelCls}>Chose to</label>
+              <div className="grid grid-cols-2 gap-2">
+                {(['bat', 'bowl'] as const).map(c => (
+                  <ChoiceButton key={c} active={tossForm.toss_choice === c} onClick={() => setTossForm({ ...tossForm, toss_choice: c })}>
+                    {c === 'bat' ? 'Bat first' : 'Bowl first'}
+                  </ChoiceButton>
+                ))}
+              </div>
+            </div>
+          </>
+        )}
+      </Modal>
+
+      {/* Scores */}
+      <Modal
+        open={showScoresModal && !!editingMatch}
+        onClose={() => setShowScoresModal(false)}
+        icon={BarChart3}
+        title="Scores"
+        subtitle="Correct the innings totals"
+        primary={{ label: 'Save scores', onClick: () => editingMatch && handleUpdateScores(editingMatch.id) }}
+      >
+        {editingMatch &&
+          ([
+            { name: editingMatch.team1, r: 'team1_runs', w: 'team1_wickets' },
+            { name: editingMatch.team2, r: 'team2_runs', w: 'team2_wickets' },
+          ] as const).map(row => (
+            <div key={row.r}>
+              <p className={labelCls}>{row.name}</p>
+              <div className="grid grid-cols-2 gap-3">
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={999}
+                  placeholder="Runs"
+                  aria-label={`${row.name} runs`}
+                  value={scoresForm[row.r]}
+                  onChange={e => setScoresForm({ ...scoresForm, [row.r]: e.target.value })}
+                  className={inputCls}
+                />
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={10}
+                  placeholder="Wickets"
+                  aria-label={`${row.name} wickets`}
+                  value={scoresForm[row.w]}
+                  onChange={e => setScoresForm({ ...scoresForm, [row.w]: e.target.value })}
+                  className={inputCls}
+                />
+              </div>
+            </div>
+          ))}
+      </Modal>
+
+      {/* Scorecard link */}
+      <Modal
+        open={showScoreUrlModal && !!editingMatch}
+        onClose={() => setShowScoreUrlModal(false)}
+        icon={LinkIcon}
+        title="Scorecard link"
+        subtitle="Shown as 'Live / Full scorecard' on the Fixtures page"
+        primary={{ label: 'Save link', onClick: () => editingMatch && handleUpdateScoreUrl(editingMatch.id) }}
+      >
+        <div>
+          <label className={labelCls} htmlFor="url-only">Link</label>
+          <input
+            id="url-only"
+            type="url"
+            inputMode="url"
+            value={scoreUrlForm.match_score_url}
+            onChange={e => setScoreUrlForm({ match_score_url: e.target.value })}
+            placeholder="https://…"
+            className={inputCls}
+          />
+        </div>
+      </Modal>
+
+      {/* Timing */}
+      <Modal
+        open={showTimingModal && !!editingMatch}
+        onClose={() => setShowTimingModal(false)}
+        icon={Clock}
+        title="Timing"
+        subtitle="Scheduled, actual start and end times"
+        primary={{ label: 'Save timing', onClick: () => editingMatch && handleUpdateTiming(editingMatch.id) }}
+      >
+        {([
+          { key: 'scheduled_start_time', label: 'Scheduled start' },
+          { key: 'actual_start_time', label: 'Actual start' },
+          { key: 'match_end_time', label: 'Match end' },
+        ] as const).map(f => (
+          <div key={f.key}>
+            <label className={labelCls} htmlFor={`t-${f.key}`}>{f.label}</label>
+            <input
+              id={`t-${f.key}`}
+              type="datetime-local"
+              value={timingForm[f.key] ? timingForm[f.key].slice(0, 16) : ''}
+              onChange={e => setTimingForm({ ...timingForm, [f.key]: e.target.value })}
+              className={inputCls}
+            />
+          </div>
+        ))}
+      </Modal>
+
+      {/* Result */}
+      <Modal
+        open={showResultModal && !!editingMatch}
+        onClose={() => setShowResultModal(false)}
+        icon={Trophy}
+        accent="pitch"
+        title="Result"
+        subtitle={editingMatch ? `${editingMatch.team1} vs ${editingMatch.team2}` : ''}
+        primary={{ label: 'Save result', onClick: () => editingMatch && handleSetResult(editingMatch.id) }}
+      >
+        {editingMatch && (
+          <>
+            <div>
+              <label className={labelCls}>Winner</label>
+              <div className="grid grid-cols-2 gap-2">
+                {[editingMatch.team1, editingMatch.team2].map(t => (
+                  <ChoiceButton key={t} active={resultForm.winner === t} onClick={() => setResultForm({ ...resultForm, winner: t })}>
+                    {t}
+                  </ChoiceButton>
+                ))}
+              </div>
+            </div>
+            <div>
+              <label className={labelCls}>How they won</label>
+              <div className="grid grid-cols-2 gap-2">
+                <ChoiceButton
+                  active={resultForm.wonByBattingFirst}
+                  onClick={() => setResultForm({ ...resultForm, wonByBattingFirst: true, marginType: 'runs' })}
                 >
-                  <X className="w-5 h-5 text-gray-400" />
-                </button>
-              </div>
-
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-sm font-bold text-cyan-300 mb-2">Match Scorecard URL</label>
-                  <input
-                    type="url"
-                    value={scoreUrlForm.match_score_url}
-                    onChange={(e) => setScoreUrlForm({ match_score_url: e.target.value })}
-                    className="w-full bg-primary/50 border border-gray-600 rounded-lg px-4 py-2 text-white focus:border-cyan-400 outline-none"
-                    placeholder="https://example.com/match/scorecard"
-                  />
-                  <p className="text-xs text-gray-400 mt-2">Must be a valid HTTP or HTTPS URL</p>
-                </div>
-
-                {editingMatch.match_score_url && (
-                  <div className="bg-cyan-500/10 border border-cyan-400/30 rounded-lg p-3">
-                    <p className="text-xs text-cyan-300 font-bold mb-1">Current URL:</p>
-                    <a
-                      href={editingMatch.match_score_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-xs text-cyan-200 hover:text-cyan-100 underline break-all"
-                    >
-                      {editingMatch.match_score_url}
-                    </a>
-                  </div>
-                )}
-
-                <div className="flex gap-4 pt-4">
-                  <button
-                    onClick={() => setShowScoreUrlModal(false)}
-                    className="flex-1 px-6 py-3 bg-gray-700 text-white rounded-lg font-bold hover:bg-gray-600 transition-all"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    onClick={() => handleUpdateScoreUrl(editingMatch.id)}
-                    className="flex-1 px-6 py-3 bg-cyan-600 text-white rounded-lg font-bold hover:bg-cyan-700 transition-all"
-                  >
-                    Update URL
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* 4-STAGE WORKFLOW MODALS */}
-
-      {/* Stage 2: Start Match Modal */}
-      <AnimatePresence>
-        {showStartMatchModal && editingMatch && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50"
-            onClick={() => setShowStartMatchModal(false)}
-          >
-            <motion.div
-              initial={{ scale: 0.9, opacity: 0, y: 20 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.9, opacity: 0, y: 20 }}
-              className="bg-gradient-to-br from-secondary via-secondary to-primary/30 border-2 border-red-400/60 rounded-3xl p-5 sm:p-10 max-w-2xl w-full shadow-2xl shadow-red-500/30 max-h-[90svh] overflow-y-auto"
-              onClick={e => e.stopPropagation()}
-              style={{ colorScheme: 'dark' }}
-            >
-              <style>{`
-                input, select { color: white !important; caret-color: white !important; }
-                input::placeholder { color: rgb(107, 114, 128) !important; }
-              `}</style>
-
-              <div className="flex items-center justify-between mb-6">
-                <div>
-                  <h2 className="font-heading text-3xl text-white">
-                    <Radio className="inline-block h-6 w-6 -mt-1 mr-2 text-flame-light" />Start Match
-                  </h2>
-                  <p className="text-gray-400 text-sm mt-1">Match {editingMatch.match_number}: {editingMatch.team1} vs {editingMatch.team2}</p>
-                </div>
-                <button
-                  onClick={() => setShowStartMatchModal(false)}
-                  className="p-3 hover:bg-red-500/30 text-red-400 rounded-full transition-all"
+                  Batting first (runs)
+                </ChoiceButton>
+                <ChoiceButton
+                  active={!resultForm.wonByBattingFirst}
+                  onClick={() => setResultForm({ ...resultForm, wonByBattingFirst: false, marginType: 'wickets' })}
                 >
-                  <X className="w-6 h-6" />
-                </button>
+                  Chasing (wickets)
+                </ChoiceButton>
               </div>
-
-              <div className="space-y-6">
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-sm font-bold text-red-300 mb-3">Toss Winner</label>
-                    <select
-                      value={startMatchForm.toss_winner}
-                      onChange={(e) => setStartMatchForm({ ...startMatchForm, toss_winner: e.target.value })}
-                      className="w-full bg-red-500/20 border-2 border-red-400/60 hover:border-red-300 focus:border-red-300 rounded-xl px-4 py-3 text-white font-semibold focus:outline-none transition-all"
-                    >
-                      <option value="">Select winner</option>
-                      <option value={editingMatch.team1}>{editingMatch.team1}</option>
-                      <option value={editingMatch.team2}>{editingMatch.team2}</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-bold text-red-300 mb-3">Toss Choice</label>
-                    <select
-                      value={startMatchForm.toss_choice}
-                      onChange={(e) => setStartMatchForm({ ...startMatchForm, toss_choice: e.target.value as 'bat' | 'bowl' })}
-                      className="w-full bg-red-500/20 border-2 border-red-400/60 hover:border-red-300 focus:border-red-300 rounded-xl px-4 py-3 text-white font-semibold focus:outline-none transition-all"
-                    >
-                      <option value="bat">Bat</option>
-                      <option value="bowl">Bowl</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-bold text-red-300 mb-3"><BarChart3 className="inline-block h-4 w-4 -mt-0.5 mr-1.5" />Scorecard URL</label>
-                  <input
-                    type="url"
-                    value={startMatchForm.match_score_url}
-                    onChange={(e) => setStartMatchForm({ ...startMatchForm, match_score_url: e.target.value })}
-                    className="w-full bg-red-500/20 border-2 border-red-400/60 hover:border-red-300 focus:border-red-300 rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:outline-none transition-all"
-                    placeholder="https://example.com/scorecard"
-                    style={{ color: 'white' }}
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-bold text-red-300 mb-3"><Clock className="inline-block h-4 w-4 -mt-0.5 mr-1.5" />Actual Start Time</label>
-                  <input
-                    type="datetime-local"
-                    value={startMatchForm.actual_start_time}
-                    onChange={(e) => setStartMatchForm({ ...startMatchForm, actual_start_time: e.target.value })}
-                    className="w-full bg-red-500/20 border-2 border-red-400/60 hover:border-red-300 focus:border-red-300 rounded-xl px-4 py-3 text-white focus:outline-none transition-all"
-                    style={{ color: 'white' }}
-                  />
-                </div>
-
-                <div className="flex gap-4 pt-4 border-t border-red-400/30">
-                  <button
-                    onClick={() => setShowStartMatchModal(false)}
-                    className="flex-1 px-6 py-3 bg-gray-700 hover:bg-gray-600 text-white rounded-xl font-bold transition-all transform hover:scale-105 active:scale-95"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    onClick={handleStartMatch}
-                    className="flex-1 px-6 py-3 bg-gradient-to-r from-red-500 to-red-600 hover:from-red-600 hover:to-red-700 text-white rounded-xl font-bold shadow-lg shadow-red-500/50 transition-all transform hover:scale-105 active:scale-95"
-                  >
-                    Start Match
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          </motion.div>
+            </div>
+            <div>
+              <label className={labelCls}>{resultForm.wonByBattingFirst ? 'Runs difference' : 'Wickets remaining'}</label>
+              <input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={resultForm.wonByBattingFirst ? 999 : 10}
+                value={resultForm.margin || ''}
+                onChange={e => setResultForm({ ...resultForm, margin: Math.max(0, parseInt(e.target.value) || 0) })}
+                className={cn(inputCls, 'font-display text-2xl')}
+              />
+            </div>
+            {resultForm.winner && resultForm.margin > 0 && (
+              <p className="flex items-center gap-2 rounded-xl bg-pitch/10 px-4 py-3 text-sm font-semibold text-pitch-dark">
+                <Trophy className="h-4 w-4" /> {resultForm.winner} won by {resultForm.margin} {resultForm.marginType}
+              </p>
+            )}
+          </>
         )}
-      </AnimatePresence>
-
-      {/* Stage 3A: First Innings Modal */}
-      <AnimatePresence>
-        {showFirstInningsModal && editingMatch && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50"
-            onClick={() => setShowFirstInningsModal(false)}
-          >
-            <motion.div
-              initial={{ scale: 0.9, opacity: 0, y: 20 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.9, opacity: 0, y: 20 }}
-              className="bg-gradient-to-br from-secondary via-secondary to-primary/30 border-2 border-blue-400/60 rounded-3xl p-5 sm:p-10 max-w-2xl w-full shadow-2xl shadow-blue-500/30 max-h-[90svh] overflow-y-auto"
-              onClick={e => e.stopPropagation()}
-              style={{ colorScheme: 'dark' }}
-            >
-              <style>{`
-                input, select { color: white !important; caret-color: white !important; }
-                input::placeholder { color: rgb(107, 114, 128) !important; }
-              `}</style>
-
-              <div className="flex items-center justify-between mb-6">
-                <div>
-                  <h2 className="font-heading text-3xl text-white">
-                    <CircleDot className="inline-block h-6 w-6 -mt-1 mr-2 text-gold" />1st Innings Score
-                  </h2>
-                  <p className="text-gray-400 text-sm mt-1">Record first innings score</p>
-                </div>
-                <button
-                  onClick={() => setShowFirstInningsModal(false)}
-                  className="p-3 hover:bg-blue-500/30 text-blue-400 rounded-full transition-all"
-                >
-                  <X className="w-6 h-6" />
-                </button>
-              </div>
-
-              <div className="space-y-6">
-                <div>
-                  <label className="block text-sm font-bold text-blue-300 mb-3">Batting Team</label>
-                  <select
-                    value={firstInningsForm.batting_team}
-                    onChange={(e) => setFirstInningsForm({ ...firstInningsForm, batting_team: e.target.value })}
-                    className="w-full bg-blue-500/20 border-2 border-blue-400/60 hover:border-blue-300 focus:border-blue-300 rounded-xl px-4 py-3 text-white font-semibold focus:outline-none transition-all"
-                  >
-                    <option value="">Select batting team</option>
-                    <option value={editingMatch.team1}>{editingMatch.team1}</option>
-                    <option value={editingMatch.team2}>{editingMatch.team2}</option>
-                  </select>
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-sm font-bold text-blue-300 mb-3"><TrendingUp className="inline-block h-4 w-4 -mt-0.5 mr-1.5" />Runs</label>
-                    <input
-                      type="number"
-                      value={firstInningsForm.runs}
-                      onChange={(e) => setFirstInningsForm({ ...firstInningsForm, runs: parseInt(e.target.value) || 0 })}
-                      className="w-full bg-blue-500/20 border-2 border-blue-400/60 hover:border-blue-300 focus:border-blue-300 rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:outline-none transition-all"
-                      placeholder="0"
-                      min="1"
-                      max="999"
-                      style={{ color: 'white' }}
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-bold text-blue-300 mb-3"><Target className="inline-block h-4 w-4 -mt-0.5 mr-1.5" />Wickets</label>
-                    <select
-                      value={firstInningsForm.wickets}
-                      onChange={(e) => setFirstInningsForm({ ...firstInningsForm, wickets: parseInt(e.target.value) || 0 })}
-                      className="w-full bg-blue-500/20 border-2 border-blue-400/60 hover:border-blue-300 focus:border-blue-300 rounded-xl px-4 py-3 text-white font-semibold focus:outline-none transition-all"
-                    >
-                      {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((w) => (
-                        <option key={w} value={w}>
-                          {w}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                {firstInningsForm.runs > 0 && (
-                  <div className="p-4 bg-blue-500/20 border border-blue-400/30 rounded-xl">
-                    <p className="text-sm text-blue-300">Score Preview: <span className="text-2xl font-bold text-blue-100">{firstInningsForm.runs}-{firstInningsForm.wickets}</span></p>
-                  </div>
-                )}
-
-                <div className="flex gap-4 pt-4 border-t border-blue-400/30">
-                  <button
-                    onClick={() => setShowFirstInningsModal(false)}
-                    className="flex-1 px-6 py-3 bg-gray-700 hover:bg-gray-600 text-white rounded-xl font-bold transition-all transform hover:scale-105 active:scale-95"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    onClick={handleRecordFirstInnings}
-                    className="flex-1 px-6 py-3 bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white rounded-xl font-bold shadow-lg shadow-blue-500/50 transition-all transform hover:scale-105 active:scale-95"
-                  >
-                    Record Score
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Stage 3B: Second Innings Modal */}
-      <AnimatePresence>
-        {showSecondInningsModal && editingMatch && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50"
-            onClick={() => setShowSecondInningsModal(false)}
-          >
-            <motion.div
-              initial={{ scale: 0.9, opacity: 0, y: 20 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.9, opacity: 0, y: 20 }}
-              className="bg-gradient-to-br from-secondary via-secondary to-primary/30 border-2 border-purple-400/60 rounded-3xl p-5 sm:p-10 max-w-2xl w-full shadow-2xl shadow-purple-500/30 max-h-[90svh] overflow-y-auto"
-              onClick={e => e.stopPropagation()}
-              style={{ colorScheme: 'dark' }}
-            >
-              <style>{`
-                input, select { color: white !important; caret-color: white !important; }
-                input::placeholder { color: rgb(107, 114, 128) !important; }
-              `}</style>
-
-              <div className="flex items-center justify-between mb-6">
-                <div>
-                  <h2 className="font-heading text-3xl text-white">
-                    <CircleDot className="inline-block h-6 w-6 -mt-1 mr-2 text-gold" />2nd Innings Score
-                  </h2>
-                  <p className="text-gray-400 text-sm mt-1">Record second innings score</p>
-                </div>
-                <button
-                  onClick={() => setShowSecondInningsModal(false)}
-                  className="p-3 hover:bg-purple-500/30 text-purple-400 rounded-full transition-all"
-                >
-                  <X className="w-6 h-6" />
-                </button>
-              </div>
-
-              <div className="space-y-6">
-                <div>
-                  <label className="block text-sm font-bold text-purple-300 mb-3">Batting Team</label>
-                  <select
-                    value={secondInningsForm.batting_team}
-                    onChange={(e) => setSecondInningsForm({ ...secondInningsForm, batting_team: e.target.value })}
-                    className="w-full bg-purple-500/20 border-2 border-purple-400/60 hover:border-purple-300 focus:border-purple-300 rounded-xl px-4 py-3 text-white font-semibold focus:outline-none transition-all"
-                  >
-                    <option value="">Select batting team</option>
-                    <option value={editingMatch.team1}>{editingMatch.team1}</option>
-                    <option value={editingMatch.team2}>{editingMatch.team2}</option>
-                  </select>
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-sm font-bold text-purple-300 mb-3"><TrendingUp className="inline-block h-4 w-4 -mt-0.5 mr-1.5" />Runs</label>
-                    <input
-                      type="number"
-                      value={secondInningsForm.runs}
-                      onChange={(e) => setSecondInningsForm({ ...secondInningsForm, runs: parseInt(e.target.value) || 0 })}
-                      className="w-full bg-purple-500/20 border-2 border-purple-400/60 hover:border-purple-300 focus:border-purple-300 rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:outline-none transition-all"
-                      placeholder="0"
-                      min="1"
-                      max="999"
-                      style={{ color: 'white' }}
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-bold text-purple-300 mb-3"><Target className="inline-block h-4 w-4 -mt-0.5 mr-1.5" />Wickets</label>
-                    <select
-                      value={secondInningsForm.wickets}
-                      onChange={(e) => setSecondInningsForm({ ...secondInningsForm, wickets: parseInt(e.target.value) || 0 })}
-                      className="w-full bg-purple-500/20 border-2 border-purple-400/60 hover:border-purple-300 focus:border-purple-300 rounded-xl px-4 py-3 text-white font-semibold focus:outline-none transition-all"
-                    >
-                      {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((w) => (
-                        <option key={w} value={w}>
-                          {w}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                {secondInningsForm.runs > 0 && (
-                  <div className="p-4 bg-purple-500/20 border border-purple-400/30 rounded-xl">
-                    <p className="text-sm text-purple-300">Score Preview: <span className="text-2xl font-bold text-purple-100">{secondInningsForm.runs}-{secondInningsForm.wickets}</span></p>
-                  </div>
-                )}
-
-                <div className="flex gap-4 pt-4 border-t border-purple-400/30">
-                  <button
-                    onClick={() => setShowSecondInningsModal(false)}
-                    className="flex-1 px-6 py-3 bg-gray-700 hover:bg-gray-600 text-white rounded-xl font-bold transition-all transform hover:scale-105 active:scale-95"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    onClick={handleRecordSecondInnings}
-                    className="flex-1 px-6 py-3 bg-gradient-to-r from-purple-500 to-purple-600 hover:from-purple-600 hover:to-purple-700 text-white rounded-xl font-bold shadow-lg shadow-purple-500/50 transition-all transform hover:scale-105 active:scale-95"
-                  >
-                    Record Score
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Stage 4: Finish Match Modal */}
-      <AnimatePresence>
-        {showFinishMatchModal && editingMatch && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50"
-            onClick={() => setShowFinishMatchModal(false)}
-          >
-            <motion.div
-              initial={{ scale: 0.9, opacity: 0, y: 20 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.9, opacity: 0, y: 20 }}
-              className="bg-gradient-to-br from-secondary via-secondary to-primary/30 border-2 border-green-400/60 rounded-3xl p-5 sm:p-10 max-w-2xl w-full shadow-2xl shadow-green-500/30 max-h-[90svh] overflow-y-auto"
-              onClick={e => e.stopPropagation()}
-              style={{ colorScheme: 'dark' }}
-            >
-              <style>{`
-                input, select { color: white !important; caret-color: white !important; }
-                input::placeholder { color: rgb(107, 114, 128) !important; }
-              `}</style>
-
-              <div className="flex items-center justify-between mb-6">
-                <div>
-                  <h2 className="font-heading text-3xl text-white">
-                    <CheckCircle className="inline-block h-6 w-6 -mt-1 mr-2 text-pitch-light" />Finish Match
-                  </h2>
-                  <p className="text-gray-400 text-sm mt-1">Record match result and winner</p>
-                </div>
-                <button
-                  onClick={() => setShowFinishMatchModal(false)}
-                  className="p-3 hover:bg-green-500/30 text-green-400 rounded-full transition-all"
-                >
-                  <X className="w-6 h-6" />
-                </button>
-              </div>
-
-              <div className="space-y-6">
-                <div className="bg-green-500/10 border border-green-400/30 rounded-lg p-4">
-                  <p className="text-sm text-green-300 mb-2"><BarChart3 className="inline-block h-4 w-4 -mt-0.5 mr-1.5" />Current Scores:</p>
-                  <div className="flex justify-between text-green-200">
-                    <span className="font-bold">{editingMatch.team1}: {editingMatch.team1_first_innings_runs || 0}/{editingMatch.team1_first_innings_wickets || 0}</span>
-                    <span className="font-bold">{editingMatch.team2}: {editingMatch.team2_first_innings_runs || 0}/{editingMatch.team2_first_innings_wickets || 0}</span>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-bold text-green-300 mb-3"><Trophy className="inline-block h-4 w-4 -mt-0.5 mr-1.5" />Winning Team</label>
-                  <select
-                    value={finishMatchForm.winner}
-                    onChange={(e) => setFinishMatchForm({ ...finishMatchForm, winner: e.target.value })}
-                    className="w-full bg-green-500/20 border-2 border-green-400/60 hover:border-green-300 focus:border-green-300 rounded-xl px-4 py-3 text-white font-semibold focus:outline-none transition-all"
-                  >
-                    <option value="">Select winner</option>
-                    <option value={editingMatch.team1}>{editingMatch.team1}</option>
-                    <option value={editingMatch.team2}>{editingMatch.team2}</option>
-                  </select>
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-sm font-bold text-green-300 mb-3"><Ruler className="inline-block h-4 w-4 -mt-0.5 mr-1.5" />Margin</label>
-                    <input
-                      type="number"
-                      value={finishMatchForm.margin}
-                      onChange={(e) => setFinishMatchForm({ ...finishMatchForm, margin: parseInt(e.target.value) || 0 })}
-                      className="w-full bg-green-500/20 border-2 border-green-400/60 hover:border-green-300 focus:border-green-300 rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:outline-none transition-all"
-                      placeholder="0"
-                      min="1"
-                      style={{ color: 'white' }}
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-bold text-green-300 mb-3">Type</label>
-                    <select
-                      value={finishMatchForm.margin_type}
-                      onChange={(e) => setFinishMatchForm({ ...finishMatchForm, margin_type: e.target.value as 'runs' | 'wickets' })}
-                      className="w-full bg-green-500/20 border-2 border-green-400/60 hover:border-green-300 focus:border-green-300 rounded-xl px-4 py-3 text-white font-semibold focus:outline-none transition-all"
-                    >
-                      <option value="runs">Runs</option>
-                      <option value="wickets">Wickets</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-bold text-green-300 mb-3"><Clock className="inline-block h-4 w-4 -mt-0.5 mr-1.5" />Match End Time</label>
-                  <input
-                    type="datetime-local"
-                    value={finishMatchForm.match_end_time}
-                    onChange={(e) => setFinishMatchForm({ ...finishMatchForm, match_end_time: e.target.value })}
-                    className="w-full bg-green-500/20 border-2 border-green-400/60 hover:border-green-300 focus:border-green-300 rounded-xl px-4 py-3 text-white focus:outline-none transition-all"
-                    style={{ color: 'white' }}
-                  />
-                </div>
-
-                <div className="flex gap-4 pt-4 border-t border-green-400/30">
-                  <button
-                    onClick={() => setShowFinishMatchModal(false)}
-                    className="flex-1 px-6 py-3 bg-gray-700 hover:bg-gray-600 text-white rounded-xl font-bold transition-all transform hover:scale-105 active:scale-95"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    onClick={handleFinishMatch}
-                    className="flex-1 px-6 py-3 bg-gradient-to-r from-green-500 to-green-600 hover:from-green-600 hover:to-green-700 text-white rounded-xl font-bold shadow-lg shadow-green-500/50 transition-all transform hover:scale-105 active:scale-95"
-                  >
-                    Finish Match
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </motion.div>
+      </Modal>
+    </div>
   )
 }
+
+/* ==================================================================== */
+/* Shared modal + choice button                                          */
+/* ==================================================================== */
+
+type IconType = typeof Plus
+
+interface ModalProps {
+  open: boolean
+  onClose: () => void
+  icon: IconType
+  title: string
+  subtitle?: string
+  accent?: 'gold' | 'flame' | 'pitch'
+  primary: { label: string; onClick: () => unknown }
+  children: ReactNode
+}
+
+const Modal = ({ open, onClose, icon: Icon, title, subtitle, accent = 'gold', primary, children }: ModalProps) => {
+  const [busy, setBusy] = useState(false)
+  const run = async () => {
+    setBusy(true)
+    try {
+      await primary.onClick()
+    } finally {
+      setBusy(false)
+    }
+  }
+  const tone = {
+    gold: { icon: 'bg-gold text-ink-900', btn: 'btn-gold' },
+    flame: { icon: 'bg-flame text-white', btn: 'btn bg-flame text-white hover:bg-flame-dark' },
+    pitch: { icon: 'bg-pitch text-white', btn: 'btn bg-pitch text-white hover:bg-pitch-dark' },
+  }[accent]
+
+  return (
+    <Portal>
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[60] overflow-y-auto overscroll-contain bg-ink-950/80 backdrop-blur-sm"
+            onClick={onClose}
+          >
+            <div className="flex min-h-full items-end justify-center p-0 sm:items-center sm:p-4">
+              <motion.div
+                initial={{ opacity: 0, y: 24 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 24 }}
+                transition={{ duration: 0.2 }}
+                className="w-full max-w-lg rounded-t-3xl bg-white text-ink shadow-2xl sm:rounded-3xl"
+                onClick={e => e.stopPropagation()}
+                role="dialog"
+                aria-modal="true"
+                aria-label={title}
+              >
+                <div className="flex items-start gap-3 border-b border-surface-line px-5 py-4 sm:px-6">
+                  <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl', tone.icon)}>
+                    <Icon className="h-5 w-5" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <h2 className="text-2xl leading-tight text-ink">{title}</h2>
+                    {subtitle && <p className="truncate text-sm text-muted-dark">{subtitle}</p>}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="-mr-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted-dark hover:bg-surface hover:text-ink"
+                    aria-label="Close"
+                  >
+                    <X className="h-5 w-5" />
+                  </button>
+                </div>
+
+                <div className="space-y-5 px-5 py-5 sm:px-6">{children}</div>
+
+                <div className="flex gap-3 border-t border-surface-line px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6">
+                  <button type="button" onClick={onClose} className="btn flex-1 border-2 border-surface-line text-ink hover:border-ink">
+                    Cancel
+                  </button>
+                  <button type="button" onClick={run} disabled={busy} className={cn(tone.btn, 'flex-1')}>
+                    {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+                    {primary.label}
+                  </button>
+                </div>
+              </motion.div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </Portal>
+  )
+}
+
+const ChoiceButton = ({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    aria-pressed={active}
+    className={cn(
+      'min-h-[2.75rem] truncate rounded-xl border-2 px-3 py-2 text-sm font-semibold transition-colors',
+      active ? 'border-ink bg-ink text-white' : 'border-surface-line bg-white text-ink hover:border-ink/40'
+    )}
+  >
+    {children}
+  </button>
+)
 
 export default ScheduleManager

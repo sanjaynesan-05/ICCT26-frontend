@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { AlertTriangle, CalendarDays, Clock, Coins, Download, ExternalLink, MapPin, RefreshCw, Trophy } from 'lucide-react'
+import { AlertTriangle, ArrowRight, CalendarDays, Clock, Coins, Download, ExternalLink, MapPin, RefreshCw, Trophy } from 'lucide-react'
 import SEO from '../components/SEO'
 import { Badge, PageHero } from '../components/ui'
+import KnockoutBracket from '../components/KnockoutBracket'
+import { BRACKET_CAPTION, BRACKET_SUBCAPTION, FIXTURES_NOTE } from '../data/rules'
 import { TOURNAMENT } from '../data/home'
 import { VENUE } from '../data/contact'
 import {
@@ -282,6 +285,30 @@ const Fixtures = () => {
               {anyLive && <p className="mt-8 text-center text-xs text-white/40">Live scores refresh automatically every minute.</p>}
             </>
           )}
+        </div>
+      </section>
+
+      {/* Knockout bracket */}
+      <section className="border-t border-white/10 py-12 md:py-16" aria-labelledby="bracket-title">
+        <div className="page-container">
+          <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="eyebrow mb-2">Knockout draw · 16 teams, 15 matches</p>
+              <h2 id="bracket-title" className="text-4xl text-white md:text-5xl">
+                Road to the final
+              </h2>
+              <p className="mt-2 max-w-2xl text-sm text-muted">
+                {BRACKET_CAPTION}. {BRACKET_SUBCAPTION}.
+              </p>
+            </div>
+            <Link to="/rules" className="inline-flex items-center gap-1.5 text-sm font-bold uppercase tracking-wider text-white hover:text-gold">
+              Match rules <ArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
+
+          <KnockoutBracket tone="dark" matches={matches} />
+
+          <p className="mt-6 max-w-3xl text-xs leading-relaxed text-white/50">{FIXTURES_NOTE}</p>
         </div>
       </section>
     </motion.div>

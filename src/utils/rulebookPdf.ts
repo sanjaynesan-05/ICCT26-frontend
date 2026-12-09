@@ -1,12 +1,26 @@
 /**
  * Generates the official rulebook PDF in the browser from the same data the
- * website uses (RULE_SECTIONS, TOURNAMENT, ORGANIZERS) — so the PDF can never
+ * website uses (data/rules, TOURNAMENT, ORGANIZERS) — so the PDF can never
  * drift out of date. jsPDF is loaded on demand, only when someone downloads.
  */
 
-import { RULE_SECTIONS, IMPORTANT_NOTE } from '../data/rules'
+import {
+  AT_A_GLANCE,
+  AWARDS,
+  BRACKET_CAPTION,
+  BRACKET_SUBCAPTION,
+  FIXTURES_NOTE,
+  IMPORTANT_NOTE,
+  MATCH_RULES_COLUMNS,
+  MATCH_RULES_TABLE,
+  OVERS_DECISION_NOTE,
+  RULE_SECTIONS,
+  TOURNAMENT_SUMMARY,
+  type RuleEntry,
+} from '../data/rules'
 import { TOURNAMENT } from '../data/home'
 import { ORGANIZERS } from '../data/contact'
+import { BRACKET_DEFAULT_H, BRACKET_HEADER_H, drawBracket } from './pdfBracket'
 
 type RGB = [number, number, number]
 
@@ -22,6 +36,9 @@ const C = {
   line: [227, 232, 240] as RGB,
   white: [255, 255, 255] as RGB,
   noteBg: [253, 236, 238] as RGB,
+  goldBg: [255, 246, 220] as RGB,
+  pitch: [22, 133, 80] as RGB,
+  pitchBg: [226, 244, 235] as RGB,
 }
 
 // A4 in points
@@ -148,8 +165,8 @@ export async function buildRulebook() {
         year: 'numeric',
       })}`,
     },
-    { label: 'BALL', value: TOURNAMENT.format },
-    { label: 'SQUAD', value: `${TOURNAMENT.minPlayers}–${TOURNAMENT.maxPlayers} players` },
+    { label: 'FORMAT', value: '16-team knockout' },
+    { label: 'OVERS', value: '8 · SF & Final 10' },
     { label: 'ENTRY', value: `${formatFee(TOURNAMENT.entryFee)} / team` },
   ]
   const GAP = 10
@@ -193,52 +210,159 @@ export async function buildRulebook() {
     if (y + needed > BOTTOM_LIMIT) newPage()
   }
 
-  /* ---------------- Rule sections ---------------- */
+  /* ---------------- Shared pieces ---------------- */
   const RULE_FONT = 10.5
   const LINE_H = 15
-  const TEXT_X = M + 30
-  const TEXT_W = CONTENT_W - 30
-  let ruleNo = 0
+  const TEXT_X = M + 32
+  const TEXT_W = CONTENT_W - 32
 
-  RULE_SECTIONS.forEach((section, si) => {
-    font('normal', RULE_FONT)
-    const ruleHeights = section.rules.map((r) => (doc.splitTextToSize(r, TEXT_W) as string[]).length * LINE_H + 7)
-    const sectionH = 32 + ruleHeights.reduce((a, b) => a + b, 0)
-    // Keep short sections whole; long ones at least keep the heading with its first rule
-    ensure(sectionH < 260 ? sectionH : 32 + (ruleHeights[0] ?? 0))
-
-    // Section heading
-    fill(C.gold)
-    doc.roundedRect(M, y - 15, 22, 22, 4, 4, 'F')
-    font('bold', 11)
-    color(C.ink)
-    doc.text(String(si + 1), M + 11, y + 0.5, { align: 'center' })
+  /** Section heading: gold number badge (or a gold bar when unnumbered) + title + rule */
+  const heading = (title: string, no?: number) => {
+    if (no !== undefined) {
+      fill(C.gold)
+      doc.roundedRect(M, y - 15, 22, 22, 4, 4, 'F')
+      font('bold', 11)
+      color(C.ink)
+      doc.text(String(no), M + 11, y + 0.5, { align: 'center' })
+    } else {
+      fill(C.gold)
+      doc.roundedRect(M, y - 15, 5, 22, 1.5, 1.5, 'F')
+    }
     font('bold', 15)
     color(C.ink)
-    doc.text(section.title.toUpperCase(), M + 32, y + 1, { charSpace: 0.5 })
+    doc.text(title.toUpperCase(), M + (no !== undefined ? 32 : 14), y + 1, { charSpace: 0.5 })
     y += 12
     stroke(C.line)
     doc.setLineWidth(1)
     doc.line(M, y, PAGE_W - M, y)
     y += 20
+  }
 
-    // Rules
-    section.rules.forEach((rule) => {
-      ruleNo += 1
-      font('normal', RULE_FONT)
-      const lines = doc.splitTextToSize(rule, TEXT_W) as string[]
-      ensure(lines.length * LINE_H + 4)
+  /** Plain paragraph */
+  const paragraph = (text: string, size = 10, c: RGB = C.text) => {
+    font('normal', size)
+    const lines = doc.splitTextToSize(text, CONTENT_W) as string[]
+    ensure(lines.length * size * 1.45)
+    color(c)
+    doc.text(lines, M, y, { lineHeightFactor: 1.45 })
+    y += lines.length * size * 1.45 + 6
+  }
 
-      font('bold', RULE_FONT)
-      color(C.flame)
-      doc.text(`${ruleNo}.`, TEXT_X - 8, y, { align: 'right' })
+  /** Tinted callout with a coloured left bar */
+  const callout = (text: string, bg: RGB, bar: RGB, bold = false) => {
+    font(bold ? 'bold' : 'normal', 9.5)
+    const lines = doc.splitTextToSize(text, CONTENT_W - 28) as string[]
+    const h = 18 + lines.length * 13
+    ensure(h + 6)
+    fill(bg)
+    doc.roundedRect(M, y, CONTENT_W, h, 5, 5, 'F')
+    fill(bar)
+    doc.rect(M, y, 3.5, h, 'F')
+    color(C.text)
+    doc.text(lines, M + 16, y + 13 + 4, { lineHeightFactor: 13 / 9.5 })
+    y += h + 14
+  }
+
+  /** Lay out a rule into lines; a bold lead term shares the first line */
+  type Line = { lead?: string; leadW?: number; text: string }
+  const layoutRule = (rule: RuleEntry): Line[] => {
+    if (typeof rule === 'string') {
       font('normal', RULE_FONT)
-      color(C.text)
-      doc.text(lines, TEXT_X, y, { lineHeightFactor: LINE_H / RULE_FONT })
-      y += lines.length * LINE_H + 7
+      return (doc.splitTextToSize(rule, TEXT_W) as string[]).map((text) => ({ text }))
+    }
+    const lead = `${rule.term}: `
+    font('bold', RULE_FONT)
+    const leadW = doc.getTextWidth(lead)
+    font('normal', RULE_FONT)
+    const lines: Line[] = []
+    let cur = ''
+    let limit = TEXT_W - leadW
+    rule.text.split(' ').forEach((word) => {
+      const next = cur ? `${cur} ${word}` : word
+      if (cur && doc.getTextWidth(next) > limit) {
+        lines.push({ text: cur })
+        cur = word
+        limit = TEXT_W
+      } else cur = next
     })
+    if (cur || !lines.length) lines.push({ text: cur })
+    lines[0] = { ...lines[0], lead, leadW }
+    return lines
+  }
+
+  /** Two-column label/value table */
+  const keyValueTable = (rows: { label: string; value: string }[]) => {
+    const LABEL_W = 190
+    const VALUE_W = CONTENT_W - LABEL_W - 24
+    rows.forEach((r, i) => {
+      font('normal', 10)
+      const vLines = doc.splitTextToSize(r.value, VALUE_W) as string[]
+      font('bold', 9.5)
+      const lLines = doc.splitTextToSize(r.label, LABEL_W - 16) as string[]
+      const h = Math.max(vLines.length, lLines.length) * 13 + 12
+      ensure(h)
+      if (i % 2 === 0) {
+        fill(C.surface)
+        doc.rect(M, y, CONTENT_W, h, 'F')
+      }
+      color(C.muted)
+      doc.text(lLines, M + 10, y + 16, { lineHeightFactor: 13 / 9.5 })
+      font('bold', 10)
+      color(C.ink)
+      doc.text(vLines, M + LABEL_W, y + 16, { lineHeightFactor: 1.3 })
+      y += h
+    })
+    stroke(C.line)
+    doc.setLineWidth(0.8)
+    doc.line(M, y, PAGE_W - M, y)
     y += 16
-  })
+  }
+
+  /** 8-over vs 10-over comparison */
+  const matchRulesTable = () => {
+    const RULE_W = CONTENT_W * 0.5
+    const COL_W = (CONTENT_W - RULE_W) / 2
+    const HEAD_H = 34
+    const ROW_H = 24
+    ensure(HEAD_H + ROW_H * 2)
+    fill(C.ink)
+    doc.roundedRect(M, y, CONTENT_W, HEAD_H, 4, 4, 'F')
+    doc.rect(M, y + HEAD_H - 6, CONTENT_W, 6, 'F')
+    font('bold', 7.5)
+    color([200, 211, 230])
+    doc.text('RULE', M + 10, y + 20, { charSpace: 0.8 })
+    ;[MATCH_RULES_COLUMNS.short, MATCH_RULES_COLUMNS.long].forEach((c, i) => {
+      const cx = M + RULE_W + i * COL_W + 10
+      font('bold', 10.5)
+      color(i === 1 ? C.gold : C.white)
+      doc.text(c.title.toUpperCase(), cx, y + 15, { charSpace: 0.4 })
+      font('normal', 7.5)
+      color([200, 211, 230])
+      doc.text(c.sub, cx, y + 26)
+    })
+    y += HEAD_H
+    MATCH_RULES_TABLE.forEach((row, i) => {
+      font('normal', 9.5)
+      const lines = doc.splitTextToSize(row.rule, RULE_W - 16) as string[]
+      const h = Math.max(ROW_H, lines.length * 12 + 12)
+      ensure(h)
+      if (i % 2 === 1) {
+        fill(C.surface)
+        doc.rect(M, y, CONTENT_W, h, 'F')
+      }
+      color(C.text)
+      doc.text(lines, M + 10, y + 15, { lineHeightFactor: 12 / 9.5 })
+      font('bold', 10)
+      color(C.ink)
+      doc.text(row.short, M + RULE_W + 10, y + 15)
+      doc.text(row.long, M + RULE_W + COL_W + 10, y + 15)
+      y += h
+    })
+    stroke(C.line)
+    doc.setLineWidth(0.8)
+    doc.line(M, y, PAGE_W - M, y)
+    y += 22
+  }
 
   /* ---------------- Important note ---------------- */
   font('normal', 10)
@@ -256,6 +380,94 @@ export async function buildRulebook() {
   color(C.text)
   doc.text(noteLines, M + 20, y + 40, { lineHeightFactor: 1.4 })
   y += NOTE_H + 26
+
+  /* ---------------- Tournament at a glance ---------------- */
+  ensure(140)
+  heading('Tournament at a glance')
+  paragraph(TOURNAMENT_SUMMARY, 10.5)
+  y += 4
+  keyValueTable(AT_A_GLANCE)
+  callout(OVERS_DECISION_NOTE, C.goldBg, C.gold)
+  y += 12
+
+  /* ---------------- Rule sections ---------------- */
+  RULE_SECTIONS.forEach((section, si) => {
+    const layouts = section.rules.map(layoutRule)
+    const ruleHeights = layouts.map((l) => l.length * LINE_H + 7)
+    const tableH = section.id === 'match' ? 34 + 24 * MATCH_RULES_TABLE.length + 22 : 0
+    const introH = section.intro ? 45 : 0
+    const sectionH = 32 + tableH + introH + ruleHeights.reduce((a, b) => a + b, 0)
+    // Keep short sections whole; long ones at least keep the heading with what follows it
+    ensure(sectionH < 300 ? sectionH : 32 + (tableH ? 34 + 48 : introH + (ruleHeights[0] ?? 0)))
+
+    heading(section.title, si + 1)
+    if (section.id === 'match') matchRulesTable()
+    if (section.intro) callout(section.intro, C.pitchBg, C.pitch, true)
+
+    layouts.forEach((lines, ri) => {
+      ensure(lines.length * LINE_H + 4)
+      font('bold', RULE_FONT)
+      color(C.flame)
+      doc.text(`${si + 1}.${ri + 1}`, TEXT_X - 8, y, { align: 'right' })
+      lines.forEach((line, li) => {
+        let x = TEXT_X
+        if (line.lead) {
+          font('bold', RULE_FONT)
+          color(C.ink)
+          doc.text(line.lead, x, y + li * LINE_H)
+          x += line.leadW ?? 0
+        }
+        font('normal', RULE_FONT)
+        color(C.text)
+        doc.text(line.text, x, y + li * LINE_H)
+      })
+      y += lines.length * LINE_H + 7
+    })
+    y += 16
+  })
+
+  /* ---------------- Fixtures ---------------- */
+  ensure(32 + 60 + BRACKET_HEADER_H + BRACKET_DEFAULT_H)
+  heading('Fixtures · knockout draw')
+  paragraph(FIXTURES_NOTE)
+  y += 4
+  font('bold', 10.5)
+  color(C.ink)
+  doc.text(BRACKET_CAPTION, M, y)
+  font('normal', 8.5)
+  color(C.muted)
+  doc.text(BRACKET_SUBCAPTION, M, y + 12)
+  y += 30
+  y = drawBracket(doc, { x: M, y, width: CONTENT_W }) + 30
+
+  /* ---------------- Awards ---------------- */
+  const AWARD_COLS = 3
+  const AWARD_GAP = 10
+  const AWARD_W = (CONTENT_W - AWARD_GAP * (AWARD_COLS - 1)) / AWARD_COLS
+  const AWARD_H = 40
+  const awardRows = Math.ceil(AWARDS.length / AWARD_COLS)
+  ensure(32 + awardRows * (AWARD_H + AWARD_GAP))
+  heading('Awards')
+  AWARDS.forEach((a, i) => {
+    const ax = M + (i % AWARD_COLS) * (AWARD_W + AWARD_GAP)
+    const ay = y + Math.floor(i / AWARD_COLS) * (AWARD_H + AWARD_GAP)
+    const champion = i === 0
+    fill(champion ? C.ink : C.surface)
+    stroke(champion ? C.ink : C.line)
+    doc.setLineWidth(0.8)
+    doc.roundedRect(ax, ay, AWARD_W, AWARD_H, 5, 5, 'FD')
+    fill(C.gold)
+    doc.rect(ax, ay + 9, 3, AWARD_H - 18, 'F')
+    font('bold', 11)
+    color(champion ? C.gold : C.ink)
+    doc.text(a.title, ax + 13, a.detail ? ay + 18 : ay + AWARD_H / 2 + 4)
+    if (a.detail) {
+      font('normal', 8)
+      color(champion ? [200, 211, 230] : C.muted)
+      doc.text(a.detail, ax + 13, ay + 30)
+    }
+  })
+  y += awardRows * (AWARD_H + AWARD_GAP) + 20
 
   /* ---------------- Contact ---------------- */
   const contacts = ORGANIZERS.slice(0, 2)
