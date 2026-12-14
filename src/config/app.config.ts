@@ -11,7 +11,7 @@ import type { AppConfig } from '../types'
 export const APP_CONFIG: AppConfig = {
   tournamentName: 'ICCT26',
   tournamentYear: 2026,
-  countdownTargetDate: '2026-01-24T00:00:00',
+  countdownTargetDate: '2026-12-24T11:00:00',
   registrationFee: 2000,
   upiId: 'icct26@upi',
   contactEmail: 'contact@icct26.org',

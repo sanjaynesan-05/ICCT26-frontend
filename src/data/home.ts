@@ -16,7 +16,7 @@ import { Trophy, MapPin, Calendar, Users } from 'lucide-react'
  */
 export const TOURNAMENT = {
   season: 4,
-  registrationCloses: '2026-12-25T19:00:00', // local time
+  registrationCloses: '2026-12-24T11:00:00', // local time — 24 Dec 2026, 11:00 AM
   firstBall: '2027-01-23T00:00:00', // day 1
   lastDay: '2027-01-24T00:00:00', // final day
   entryFee: 2027,

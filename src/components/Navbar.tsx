@@ -94,27 +94,43 @@ const Navbar = () => {
 
   // Transparent over the Home hero, solid everywhere else / once scrolled / while the menu is open
   const solid = scrolled || location.pathname !== '/' || open
+  // The DOOMSDAY countdown page uses an emerald-green chrome so header and page read as one scene
+  const emerald = location.pathname === '/registration'
 
   return (
     <>
       <nav
         className={cn(
           'fixed inset-x-0 top-0 z-50 transition-colors duration-300',
-          solid ? 'bg-ink-900/95 shadow-nav md:bg-ink-900/90 md:backdrop-blur-md' : 'bg-transparent'
+          emerald
+            ? 'bg-[#020806]/90 shadow-[0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-md md:bg-[#020806]/80'
+            : solid
+              ? 'bg-ink-900/95 shadow-nav md:bg-ink-900/90 md:backdrop-blur-md'
+              : 'bg-transparent'
         )}
       >
         <div className="page-container">
           <div className="flex h-16 items-center justify-between md:h-20">
             {/* Wordmark */}
             <Link to="/" onClick={close} className="flex min-w-0 items-center gap-3" aria-label="ICCT'27 home">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gold text-ink-900">
+              <span
+                className={cn(
+                  'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl',
+                  emerald ? 'bg-white text-[#04160e]' : 'bg-gold text-ink-900'
+                )}
+              >
                 <Trophy className="h-5 w-5" strokeWidth={2.5} />
               </span>
               <span className="flex min-w-0 flex-col leading-none">
                 <span className="font-display text-2xl tracking-wide text-white">
-                  ICCT<span className="text-gold">'27</span>
+                  ICCT<span className={emerald ? 'text-white' : 'text-gold'}>'27</span>
                 </span>
-                <span className="mt-0.5 truncate text-[10px] font-semibold uppercase tracking-[0.18em] text-muted">
+                <span
+                  className={cn(
+                    'mt-0.5 truncate text-[10px] font-semibold uppercase tracking-[0.18em]',
+                    emerald ? 'text-white/60' : 'text-muted'
+                  )}
+                >
                   Inter Church Cricket Tournament
                 </span>
               </span>
@@ -130,14 +146,21 @@ const Navbar = () => {
                     to={link.path}
                     aria-current={active ? 'page' : undefined}
                     className={cn(
-                      'relative px-2.5 py-2 text-sm font-semibold transition-colors lg:px-4',
-                      active ? 'text-white' : 'text-white/70 hover:text-white'
+                      'relative rounded-md px-2.5 py-2 text-sm font-semibold transition-colors lg:px-4',
+                      emerald
+                        ? active
+                          ? 'bg-[#0B3D25]/70 text-white'
+                          : 'text-white/75 hover:bg-[#0B3D25]/40 hover:text-white'
+                        : active
+                          ? 'text-white'
+                          : 'text-white/70 hover:text-white'
                     )}
                   >
                     {link.name}
                     <span
                       className={cn(
-                        'absolute inset-x-2.5 -bottom-0.5 h-0.5 rounded-full bg-gold transition-opacity lg:inset-x-4',
+                        'absolute inset-x-2.5 -bottom-0.5 h-0.5 rounded-full transition-opacity lg:inset-x-4',
+                        emerald ? 'bg-white' : 'bg-gold',
                         active ? 'opacity-100' : 'opacity-0'
                       )}
                     />
@@ -153,7 +176,13 @@ const Navbar = () => {
               onClick={() => setOpen((o) => !o)}
               className={cn(
                 'relative -mr-1 flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-xl border text-white transition-colors md:hidden',
-                open ? 'border-gold/60 bg-gold/15 text-gold' : 'border-white/20 bg-ink-900/50 hover:bg-ink-900/70'
+                emerald
+                  ? open
+                    ? 'border-white/60 bg-[#0B3D25]/70 text-white'
+                    : 'border-white/20 bg-[#020806]/60 hover:bg-[#0B3D25]/50'
+                  : open
+                    ? 'border-gold/60 bg-gold/15 text-gold'
+                    : 'border-white/20 bg-ink-900/50 hover:bg-ink-900/70'
               )}
               aria-label={open ? 'Close menu' : 'Open menu'}
               aria-expanded={open}
@@ -177,7 +206,10 @@ const Navbar = () => {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -12 }}
             transition={{ duration: 0.2, ease: 'easeOut' }}
-            className="fixed inset-0 z-40 overflow-y-auto overscroll-contain bg-ink-900 pt-16 md:hidden"
+            className={cn(
+              'fixed inset-0 z-40 overflow-y-auto overscroll-contain pt-16 md:hidden',
+              emerald ? 'bg-[#020806]' : 'bg-ink-900'
+            )}
             role="dialog"
             aria-modal="true"
             aria-label="Site menu"
@@ -200,12 +232,23 @@ const Navbar = () => {
                         onClick={close}
                         aria-current={active ? 'page' : undefined}
                         className={cn(
-                          'flex items-center justify-between border-b border-white/10 py-3.5 font-display text-4xl tracking-wide transition-colors active:text-gold',
-                          active ? 'text-gold' : 'text-white'
+                          'flex items-center justify-between border-b border-white/10 px-2 py-3.5 font-display text-4xl tracking-wide transition-colors',
+                          emerald
+                            ? active
+                              ? 'bg-[#0B3D25]/60 text-white'
+                              : 'text-white/85 hover:bg-[#0B3D25]/40 active:text-white'
+                            : active
+                              ? 'text-gold'
+                              : 'text-white active:text-gold'
                         )}
                       >
                         {link.name}
-                        {active && <span className="h-2 w-2 rounded-full bg-gold" aria-hidden />}
+                        {active && (
+                          <span
+                            className={cn('h-2 w-2 rounded-full', emerald ? 'bg-white' : 'bg-gold')}
+                            aria-hidden
+                          />
+                        )}
                       </Link>
                     </motion.li>
                   )

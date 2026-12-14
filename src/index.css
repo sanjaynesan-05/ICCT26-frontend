@@ -133,6 +133,100 @@
   }
 }
 
+/* ------------------------------------------------------------------ */
+/* Doomsday countdown (registration lock screen)                       */
+/* ------------------------------------------------------------------ */
+
+/* Slow, almost imperceptible push-in on the cinematic backdrop */
+@keyframes doomsday-zoom {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.07);
+  }
+}
+
+/* Fog banks drifting sideways at different speeds */
+@keyframes doomsday-fog-a {
+  from {
+    transform: translate3d(-6%, 0, 0) scale(1.05);
+  }
+  to {
+    transform: translate3d(6%, -2%, 0) scale(1.12);
+  }
+}
+
+@keyframes doomsday-fog-b {
+  from {
+    transform: translate3d(5%, 1%, 0) scale(1.1);
+  }
+  to {
+    transform: translate3d(-5%, -1%, 0) scale(1.04);
+  }
+}
+
+/* Very gentle breathing of the green backlight */
+@keyframes doomsday-glow {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.72;
+  }
+}
+
+/* Colon separators fade softly — never flash */
+@keyframes doomsday-colon {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+.doomsday-zoom {
+  animation: doomsday-zoom 26s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+.doomsday-fog {
+  background: radial-gradient(closest-side, rgba(90, 220, 150, 0.13), rgba(20, 70, 40, 0.05) 55%, transparent 75%);
+  filter: blur(46px);
+  will-change: transform;
+}
+
+.doomsday-fog--a {
+  animation: doomsday-fog-a 34s ease-in-out infinite alternate;
+}
+
+.doomsday-fog--b {
+  background: radial-gradient(closest-side, rgba(140, 245, 190, 0.09), rgba(10, 40, 24, 0.04) 60%, transparent 78%);
+  animation: doomsday-fog-b 46s ease-in-out infinite alternate;
+}
+
+.doomsday-glow {
+  animation: doomsday-glow 9s ease-in-out infinite;
+}
+
+.doomsday-colon {
+  animation: doomsday-colon 2.4s ease-in-out infinite;
+}
+
+/* Registration countdown: white focus ring + selection instead of the brand gold */
+.doomsday-theme :focus-visible {
+  --tw-ring-color: #ffffff;
+  --tw-ring-offset-color: #020806;
+}
+
+.doomsday-theme ::selection {
+  background: #ffffff;
+  color: #04160e;
+}
+
 /* Sponsor marquee — content is duplicated, so -50% loops seamlessly */
 @keyframes marquee {
   from {
