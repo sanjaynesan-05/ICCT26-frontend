@@ -273,7 +273,7 @@ const DoomsdayCountdown = ({ targetDate }: DoomsdayCountdownProps) => {
             className="mt-4 text-[clamp(1.5rem,4.6vw,3.75rem)] font-extrabold uppercase leading-none tracking-[0.1em] text-white sm:tracking-[0.16em]"
             style={{ textShadow: '0 4px 40px rgba(0,0,0,0.7)' }}
           >
-            {done ? 'Registration is open' : 'Registration is opening'}
+            {done ? 'Registration is open' : 'Registration is opening soon'}
           </motion.h1>
         </AnimatePresence>
 
@@ -314,7 +314,7 @@ const DoomsdayCountdown = ({ targetDate }: DoomsdayCountdownProps) => {
           {done
             ? 'The countdown has ended — registration is now open'
             : targetLabel
-              ? `Registration closes · ${targetLabel}`
+              ? `Registration opens · ${targetLabel}`
               : 'Registration deadline to be announced'}
         </motion.p>
       </motion.div>
