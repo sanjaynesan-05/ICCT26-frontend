@@ -43,6 +43,44 @@ const ScrollToTop = () => {
   return null
 }
 
+/**
+ * Public site chrome. The footer is omitted on /registration so the
+ * DOOMSDAY countdown stays a true full-screen experience.
+ */
+const PublicLayout = () => {
+  const { pathname } = useLocation()
+  const showFooter = pathname !== '/registration'
+
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.6 }}
+      className={`flex min-h-screen flex-col ${
+        pathname === '/registration' ? 'doomsday-theme bg-[#020806]' : 'bg-ink-900'
+      }`}
+    >
+      <Navbar />
+      <main className="flex-1">
+        <Suspense fallback={<PageFallback />}>
+          <AnimatePresence mode="wait">
+            <Routes>
+              <Route path="/" element={<Home />} />
+              <Route path="/registration" element={<Registration />} />
+              <Route path="/fixtures" element={<Fixtures />} />
+              <Route path="/gallery" element={<Gallery />} />
+              <Route path="/rules" element={<Rules />} />
+              <Route path="/contact" element={<Contact />} />
+              <Route path="*" element={<NotFound />} />
+            </Routes>
+          </AnimatePresence>
+        </Suspense>
+      </main>
+      {showFooter && <Footer />}
+    </motion.div>
+  )
+}
+
 function App() {
   // Wake the (possibly sleeping) backend immediately — runs during the intro loader too
   useEffect(() => {
@@ -116,36 +154,8 @@ function App() {
                 }
               />
 
-              {/* Public Routes (With Navbar/Footer) */}
-              <Route
-                path="/*"
-                element={
-                  <motion.div
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    transition={{ duration: 0.6 }}
-                    className="min-h-screen bg-ink-900 flex flex-col"
-                  >
-                    <Navbar />
-                    <main className="flex-1">
-                      <Suspense fallback={<PageFallback />}>
-                        <AnimatePresence mode="wait">
-                          <Routes>
-                            <Route path="/" element={<Home />} />
-                            <Route path="/registration" element={<Registration />} />
-                            <Route path="/fixtures" element={<Fixtures />} />
-                            <Route path="/gallery" element={<Gallery />} />
-                            <Route path="/rules" element={<Rules />} />
-                            <Route path="/contact" element={<Contact />} />
-                            <Route path="*" element={<NotFound />} />
-                          </Routes>
-                        </AnimatePresence>
-                      </Suspense>
-                    </main>
-                    <Footer />
-                  </motion.div>
-                }
-              />
+              {/* Public Routes (Navbar everywhere; footer is hidden on the full-screen registration countdown) */}
+              <Route path="/*" element={<PublicLayout />} />
             </Routes>
           </Suspense>
         </Router>

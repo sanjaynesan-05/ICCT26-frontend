@@ -12,6 +12,7 @@ import {
   Gavel,
   Info,
   LayoutGrid,
+  Lock,
   Medal,
   Network,
   ShieldCheck,
@@ -43,8 +44,8 @@ import {
 } from '../data/rules'
 import { cn } from '../lib/utils'
 
-// Set to true to close/lock rules page
-const RULES_CLOSED = false
+// Set to true to close/lock rules page, false to publish it
+const RULES_CLOSED = true
 
 const sectionIcons: Record<string, LucideIcon> = {
   registration: ClipboardList,
@@ -216,8 +217,24 @@ const Rules = () => {
   if (RULES_CLOSED) {
     return (
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-        <SEO title="Rules & Regulations" description="Read the official rules and regulations for ICCT'27." />
-        <PageHero eyebrow="Rules & regulations" title="Coming soon" description="The ICCT'27 rules will be published here shortly." />
+        <SEO title="Rules & Regulations" description="The ICCT'27 rules and regulations will be published here shortly." />
+        <PageHero eyebrow="Rules & regulations" title="Opening soon" />
+        <section className="bg-surface py-16 text-ink">
+          <div className="page-container max-w-2xl">
+            <div className="card-light flex flex-col items-center p-10 text-center">
+              <span className="relative flex h-16 w-16 items-center justify-center rounded-2xl bg-ink text-gold">
+                <Lock className="h-8 w-8" />
+                <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full bg-gold animate-live-dot" aria-hidden />
+              </span>
+              <p className="mt-6 text-eyebrow uppercase text-flame">ICCT'27 · Season 4</p>
+              <h2 className="mt-2 text-4xl text-ink">Rules coming soon</h2>
+              <p className="mt-3 max-w-md text-muted-dark">
+                The ICCT'27 rulebook is being finalised. The full rules, fixtures and awards will be published here shortly —
+                we'll announce it on our social channels.
+              </p>
+            </div>
+          </div>
+        </section>
       </motion.div>
     )
   }
