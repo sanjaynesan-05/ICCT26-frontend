@@ -25,13 +25,6 @@ export const ORGANIZERS: Organizer[] = [
     
     },
     {
-      role: 'Head Co-Ordinator',
-      name: 'Mr. Sam Richard',
-      phone: '+91 9543656533',
-      whatsapp: '917092341518',
-      
-    },
-    {
       role: 'Co-Ordinator',
       name: 'Mr. Jebarsan',
       phone: '+91 7806965812',
@@ -44,6 +37,13 @@ export const ORGANIZERS: Organizer[] = [
       name: 'Mr. Jerald',
       phone: '+91 7871541469',
       whatsapp: '917871541469',
+      
+    },
+    {
+      role: 'Co-Ordinator',
+      name: 'Mr. Vivin Matthew',
+      phone: '+91 99444 81453',
+      whatsapp: '919944481453',
       
     },
 ]
