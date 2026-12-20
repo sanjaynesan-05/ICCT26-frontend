@@ -57,24 +57,38 @@ export const getDoomsdayParts = (targetMs: number, nowMs: number = Date.now()): 
 
 /**
  * Ticks once a second until `targetDate` (any value accepted by `new Date()`).
- * Stops its interval when the countdown is done and always cleans up on unmount.
+ * Each tick is aligned to the next whole second, so the seconds digit flips
+ * exactly on the boundary and never skips a value (a plain 1s interval drifts).
+ * Stops scheduling when the countdown is done and always cleans up on unmount.
  */
 export const useDoomsdayCountdown = (targetDate: string): DoomsdayParts => {
   const targetMs = useMemo(() => new Date(targetDate).getTime(), [targetDate])
   const [parts, setParts] = useState(() => getDoomsdayParts(targetMs))
 
   useEffect(() => {
-    const first = getDoomsdayParts(targetMs)
-    setParts(first)
-    if (first.done) return
+    let timeoutId: number | undefined
+    let cancelled = false
 
-    const id = window.setInterval(() => {
+    const scheduleNextTick = () => {
+      const now = Date.now()
+      // +12ms lands just past the boundary rather than exactly on it
+      timeoutId = window.setTimeout(tick, 1000 - (now % 1000) + 12)
+    }
+
+    const tick = () => {
+      if (cancelled) return
       const next = getDoomsdayParts(targetMs)
       setParts(next)
-      if (next.done) window.clearInterval(id)
-    }, 1000)
+      if (!next.done) scheduleNextTick()
+    }
 
-    return () => window.clearInterval(id)
+    setParts(getDoomsdayParts(targetMs))
+    scheduleNextTick()
+
+    return () => {
+      cancelled = true
+      if (timeoutId !== undefined) window.clearTimeout(timeoutId)
+    }
   }, [targetMs])
 
   return parts

@@ -216,6 +216,20 @@
   animation: doomsday-colon 2.4s ease-in-out infinite;
 }
 
+/* The sportsman: kept opaque, lit only by an emerald rim around the outline */
+.doomsday-silhouette {
+  filter: drop-shadow(0 0 30px rgba(52, 199, 123, 0.52)) drop-shadow(0 0 90px rgba(20, 120, 72, 0.44)) drop-shadow(0 0 120px rgba(0, 0, 0, 0.6));
+  will-change: transform;
+  /* Ensure the silhouette stays above the countdown overlay on mobile */
+  isolation: isolate;
+}
+
+/* Fine film grain over the whole scene */
+.doomsday-grain {
+  opacity: 0.055;
+  mix-blend-mode: overlay;
+}
+
 /* Registration countdown: white focus ring + selection instead of the brand gold */
 .doomsday-theme :focus-visible {
   --tw-ring-color: #ffffff;

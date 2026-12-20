@@ -96,6 +96,8 @@ const Navbar = () => {
   const solid = scrolled || location.pathname !== '/' || open
   // The DOOMSDAY countdown page uses an emerald-green chrome so header and page read as one scene
   const emerald = location.pathname === '/registration'
+  // On the full-screen registration scene the navbar floats over the backdrop (no seam) until scrolled
+  const emeraldSeamless = emerald && !scrolled && !open
 
   return (
     <>
@@ -103,7 +105,9 @@ const Navbar = () => {
         className={cn(
           'fixed inset-x-0 top-0 z-50 transition-colors duration-300',
           emerald
-            ? 'bg-[#020806]/90 shadow-[0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-md md:bg-[#020806]/80'
+            ? emeraldSeamless
+              ? 'bg-gradient-to-b from-[#010503]/80 via-[#010503]/40 to-transparent'
+              : 'border-b border-white/[0.06] bg-[#010503]/90 backdrop-blur-md'
             : solid
               ? 'bg-ink-900/95 shadow-nav md:bg-ink-900/90 md:backdrop-blur-md'
               : 'bg-transparent'
@@ -127,7 +131,7 @@ const Navbar = () => {
                 </span>
                 <span
                   className={cn(
-                    'mt-0.5 truncate text-[10px] font-semibold uppercase tracking-[0.18em]',
+                    'mt-0.5 hidden truncate text-[10px] font-semibold uppercase tracking-[0.18em] lg:block',
                     emerald ? 'text-white/60' : 'text-muted'
                   )}
                 >
@@ -149,8 +153,8 @@ const Navbar = () => {
                       'relative rounded-md px-2.5 py-2 text-sm font-semibold transition-colors lg:px-4',
                       emerald
                         ? active
-                          ? 'bg-[#0B3D25]/70 text-white'
-                          : 'text-white/75 hover:bg-[#0B3D25]/40 hover:text-white'
+                          ? 'bg-white/10 text-white'
+                          : 'text-white/70 hover:bg-[#0B3D25]/50 hover:text-white'
                         : active
                           ? 'text-white'
                           : 'text-white/70 hover:text-white'

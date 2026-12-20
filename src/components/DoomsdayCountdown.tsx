@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Volume2, VolumeX } from 'lucide-react'
 import DoomsdayBackdrop from './DoomsdayBackdrop'
@@ -127,30 +127,31 @@ const createAudioRig = (): AudioRig | null => {
   return { ctx, master, tickBuffer: createTickBuffer(ctx) }
 }
 
-/** One two-digit unit with a subtle rolling transition. */
+/**
+ * One two-digit unit. The incoming value replaces the previous one outright
+ * (no exit animation), so a single readable number is on screen at all times —
+ * the old cross-fade left two ghosted digits overlapping mid-transition.
+ */
 const CountdownValue = ({ value }: { value: number }) => {
-  const text = String(value).padStart(2, '0')
+  const text = String(Math.max(0, value)).padStart(2, '0')
 
   return (
     <span
-      className="relative inline-flex items-center justify-center overflow-hidden leading-none"
+      className="relative block overflow-hidden text-center leading-none"
       style={{ width: '2ch' }}
     >
       <span className="invisible block leading-none" aria-hidden="true">
         00
       </span>
-      <AnimatePresence initial={false}>
-        <motion.span
-          key={text}
-          className="absolute inset-0 flex items-center justify-center leading-none"
-          initial={{ y: '45%', opacity: 0 }}
-          animate={{ y: '0%', opacity: 1 }}
-          exit={{ y: '-45%', opacity: 0 }}
-          transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
-        >
-          {text}
-        </motion.span>
-      </AnimatePresence>
+      <motion.span
+        key={text}
+        className="absolute inset-0 flex items-center justify-center leading-none"
+        initial={{ y: '24%', opacity: 0.8 }}
+        animate={{ y: '0%', opacity: 1 }}
+        transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+      >
+        {text}
+      </motion.span>
     </span>
   )
 }
@@ -214,13 +215,15 @@ const DoomsdayCountdown = ({ targetDate }: DoomsdayCountdownProps) => {
   const target = new Date(targetDate)
   const targetLabel = Number.isNaN(target.getTime())
     ? null
-    : target.toLocaleString('en-IN', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      })
+    : target
+        .toLocaleString('en-IN', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        })
+        .toUpperCase()
 
   const units = [
     { label: 'Months', value: months },
@@ -232,7 +235,7 @@ const DoomsdayCountdown = ({ targetDate }: DoomsdayCountdownProps) => {
 
   return (
     <section
-      className="relative isolate flex min-h-[100svh] w-full flex-col items-center justify-end overflow-hidden px-4 pb-16 pt-28 selection:bg-white/85 selection:text-[#04160e] md:pb-[13svh] md:pt-32"
+      className="relative isolate flex min-h-[100svh] w-full flex-col items-center overflow-hidden px-5 pb-[max(2rem,7svh)] pt-24 selection:bg-white/85 selection:text-[#04160e] md:px-8 md:pb-[8svh] md:pt-28"
       aria-labelledby="doomsday-title"
     >
       <DoomsdayBackdrop />
@@ -243,25 +246,28 @@ const DoomsdayCountdown = ({ targetDate }: DoomsdayCountdownProps) => {
         onClick={toggleSound}
         aria-pressed={soundOn}
         aria-label={soundOn ? 'Mute clock ticking sound' : 'Enable clock ticking sound'}
-        className={`fixed right-4 top-20 z-40 flex h-11 w-11 touch-manipulation items-center justify-center rounded-full border backdrop-blur transition-colors md:right-6 md:top-24 ${
+        className={`fixed right-4 top-[4.75rem] z-40 flex h-10 w-10 touch-manipulation items-center justify-center rounded-full border backdrop-blur transition-colors md:right-6 md:top-[5.25rem] md:h-11 md:w-11 ${
           soundOn
             ? 'border-white/60 bg-[#0B3D25]/70 text-white'
-            : 'border-white/30 bg-[#020806]/60 text-white/80 hover:border-white/60 hover:text-white'
+            : 'border-white/25 bg-[#020806]/50 text-white/75 hover:border-white/60 hover:text-white'
         }`}
       >
-        {soundOn ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}
+        {soundOn ? <Volume2 className="h-[18px] w-[18px]" /> : <VolumeX className="h-[18px] w-[18px]" />}
       </button>
 
+      {/* Countdown group sits in the lower-middle of the hero, in front of the subject */}
       <motion.div
-        initial={{ opacity: 0, y: 18 }}
+        initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
-        className="relative z-10 flex w-full max-w-6xl flex-col items-center text-center"
+        className="relative z-10 mt-auto flex w-full max-w-[min(1240px,86vw)] flex-col items-center text-center"
       >
-        <p className="inline-flex items-center rounded-full border border-white/25 bg-[#071B12]/70 px-4 py-2 text-[11px] font-extrabold uppercase tracking-[0.12em] text-white backdrop-blur-sm [text-shadow:0_1px_12px_rgba(0,0,0,0.65)] sm:px-5 sm:text-sm sm:tracking-[0.26em] md:text-base">
+        {/* 1. Tournament identification */}
+        <p className="text-[8px] font-bold uppercase leading-none tracking-[0.26em] text-white/70 [text-shadow:0_1px_14px_rgba(0,0,0,0.85)] sm:text-[10px] sm:tracking-[0.42em] md:text-[11px]">
           ICCT'27 · Inter Church Cricket Tournament
         </p>
 
+        {/* 2. Headline */}
         <AnimatePresence mode="wait">
           <motion.h1
             key={done ? 'done' : 'coming'}
@@ -270,51 +276,56 @@ const DoomsdayCountdown = ({ targetDate }: DoomsdayCountdownProps) => {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
             transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
-            className="mt-4 text-[clamp(1.5rem,4.6vw,3.75rem)] font-extrabold uppercase leading-none tracking-[0.1em] text-white sm:tracking-[0.16em]"
-            style={{ textShadow: '0 4px 40px rgba(0,0,0,0.7)' }}
+            className="mt-2 font-bebas text-[clamp(2.5rem,7.2vw,6.75rem)] uppercase leading-[0.9] tracking-[0.045em] text-white md:mt-3 md:tracking-[0.06em]"
+            style={{ textShadow: '0 8px 60px rgba(0,0,0,0.9), 0 0 110px rgba(31,164,99,0.28)' }}
           >
-            {done ? 'Registration is open' : 'Registration is opening soon'}
+            {done ? 'Registration is open' : 'Doomsday is coming'}
           </motion.h1>
         </AnimatePresence>
 
+        {/* 3. Five-unit countdown */}
         <div
           role="timer"
           aria-live="off"
-          className="mt-7 flex w-full items-start justify-center gap-x-1 font-extrabold tabular-nums text-white sm:mt-9 sm:gap-x-3 md:gap-x-5 lg:gap-x-7"
+          className="mt-5 flex w-full items-start justify-between font-body font-extrabold tabular-nums text-white sm:mt-6 md:mt-7"
           style={{
-            fontSize: 'clamp(1.65rem, 8.6vw, 7.25rem)',
+            fontSize: 'clamp(1.75rem, 5.4vw, 5.2rem)',
             fontVariantNumeric: 'tabular-nums',
-            letterSpacing: '-0.01em',
-            textShadow: '0 6px 45px rgba(0,0,0,0.75)',
+            letterSpacing: '-0.015em',
+            textShadow: '0 10px 55px rgba(0,0,0,0.9), 0 2px 12px rgba(0,0,0,0.6)',
           }}
         >
           {units.map((unit, index) => (
-            <div key={unit.label} className="contents">
+            <Fragment key={unit.label}>
               {index > 0 && (
-                <span aria-hidden="true" className="doomsday-colon select-none leading-none">
+                <span
+                  aria-hidden="true"
+                  className="doomsday-colon flex-none select-none self-start px-[0.14em] leading-none"
+                >
                   :
                 </span>
               )}
-              <div className="flex min-w-0 flex-col items-center">
+              <div className="flex min-w-0 flex-1 flex-col items-center">
                 <CountdownValue value={unit.value} />
-                <span className="mt-2 text-[8px] font-bold uppercase leading-none tracking-[0.14em] text-white/75 sm:mt-3 sm:text-[10px] sm:tracking-[0.26em] md:mt-4 md:text-xs md:tracking-[0.34em]">
+                <span className="mt-2 text-[8px] font-bold uppercase leading-none tracking-[0.18em] text-white/70 sm:mt-3 sm:text-[9px] sm:tracking-[0.28em] md:mt-4 md:text-[11px] md:tracking-[0.32em]">
                   {unit.label}
                 </span>
               </div>
-            </div>
+            </Fragment>
           ))}
         </div>
 
+        {/* 4. Registration closing information */}
         <motion.p
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ duration: 0.8, delay: 0.45 }}
-          className="mt-9 max-w-md text-[10px] font-semibold uppercase tracking-[0.22em] text-white sm:mt-11 sm:text-xs sm:tracking-[0.3em]"
+          className="mt-6 text-[9px] font-semibold uppercase leading-none tracking-[0.24em] text-white/75 [text-shadow:0_1px_14px_rgba(0,0,0,0.9)] sm:mt-7 sm:text-[10px] sm:tracking-[0.3em] md:mt-8 md:text-[11px]"
         >
           {done
             ? 'The countdown has ended — registration is now open'
             : targetLabel
-              ? `Registration opens · ${targetLabel}`
+              ? `Registration closes · ${targetLabel}`
               : 'Registration deadline to be announced'}
         </motion.p>
       </motion.div>
