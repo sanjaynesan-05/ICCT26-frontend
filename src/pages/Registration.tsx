@@ -209,6 +209,7 @@ const CHURCH_NAMES = [
 const Registration = () => {
   // ========== STATE MANAGEMENT ==========
   const [currentStep, setCurrentStep] = useState(0)
+  const [showTestingWarning, setShowTestingWarning] = useState(true)
   const [showSuccess, setShowSuccess] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [validationErrors, setValidationErrors] = useState<FieldError[]>([])
@@ -852,6 +853,14 @@ const Registration = () => {
           </div>
         )}
       </PageHero>
+
+      {showTestingWarning && (
+        <div className="mb-8 rounded-xl border border-red-500 bg-red-500/10 p-4 border-dashed red-text">
+          <p className="text-sm font-medium text-red-400">
+            ⚠️ <strong>Website is currently in testing phase.</strong> Any registration submitted here will not be counted toward the official ICCT'27 tournament. This form is for testing purposes only.
+          </p>
+        </div>
+      )}
 
       <section className="bg-surface py-10 text-ink md:py-14">
         <div className="page-container max-w-3xl">
