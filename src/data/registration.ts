@@ -21,9 +21,9 @@ export const REGISTRATION_STEPS: RegistrationStep[] = [
  */
 export const REGISTRATION_CONFIG = {
   totalSteps: REGISTRATION_STEPS.length,
-  minPlayers: 13,
+  minPlayers: 17,
   maxPlayers: 17,
-  defaultPlayers: 13,
+  defaultPlayers: 17,
   registrationFee: 2000, // in INR
   currency: 'INR',
 }

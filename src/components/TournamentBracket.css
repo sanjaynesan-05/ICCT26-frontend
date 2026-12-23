@@ -1,0 +1,86 @@
+.tournament-bracket {
+  --bracket-bg: #0b192e;
+  --bracket-card: #142a49;
+  --bracket-border: #365373;
+  --bracket-line: #577b98;
+  --bracket-text: #eaf2ff;
+  --bracket-muted: #a4b6cc;
+  --bracket-gold: #f8bf24;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--bracket-text);
+}
+.bracket-light {
+  --bracket-bg: #f1f5fb;
+  --bracket-card: #fff;
+  --bracket-border: #b5c7db;
+  --bracket-line: #6886a3;
+  --bracket-text: #14263e;
+  --bracket-muted: #455e77;
+  --bracket-gold: #966600;
+}
+.bracket-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  background: var(--bracket-bg);
+  border-radius: 14px;
+  padding: 12px 0;
+}
+.bracket-canvas { margin: 0 auto; }
+.bracket-inner { position: relative; }
+.bracket-headings {
+  display: grid;
+  grid-template-columns: repeat(5, 148px);
+  gap: 38px;
+  height: 38px;
+  align-items: center;
+  text-align: center;
+  color: var(--bracket-text);
+  font-size: 13px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+.bracket-gold { color: var(--bracket-gold); }
+.bracket-tree { position: relative; }
+.bracket-lines { position: absolute; inset: 0; pointer-events: none; }
+.bracket-lines path { fill: none; stroke: var(--bracket-line); stroke-width: 2; }
+.bracket-lines .bracket-gold-line { stroke: var(--bracket-gold); }
+.bracket-card, .bracket-champion {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px solid var(--bracket-border);
+  border-radius: 7px;
+  background: var(--bracket-card);
+  box-shadow: 0 2px 5px #00000012;
+}
+.bracket-card { padding: 6px 9px; display: flex; flex-direction: column; justify-content: center; }
+.bracket-id { color: var(--bracket-muted); font-size: 10px; font-weight: 600; line-height: 14px; }
+.bracket-team { font-size: 12px; font-weight: 600; line-height: 18px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.bracket-team + .bracket-team { border-top: 1px solid var(--bracket-border); }
+.bracket-final, .bracket-champion { border: 1.5px solid var(--bracket-gold); }
+.bracket-final .bracket-id, .bracket-champion { color: var(--bracket-gold); }
+.bracket-champion { height: 96px; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 3px; }
+.bracket-champion strong { font-size: 14px; text-transform: uppercase; }
+.bracket-champion span { color: var(--bracket-muted); font-size: 11px; }
+.bracket-toolbar { display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin-bottom: 8px; }
+.bracket-toolbar button { border: 1px solid var(--bracket-border); border-radius: 6px; padding: 5px 10px; font-size: 12px; color: inherit; }
+.bracket-hint { display: none; font-size: 12px; color: var(--bracket-muted); }
+.bracket-overs { margin-top: 10px; font-size: 12px; color: var(--bracket-muted); }
+@media (max-width: 960px) {
+  .bracket-hint { display: inline; }
+  .bracket-toolbar { justify-content: space-between; }
+}
+.bracket-inner { transform-origin: top left; }
+.bracket-canvas { position: relative; }
+.bracket-scroll.is-fit { overflow: hidden; }
+.bracket-team { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.bracket-team span { overflow: hidden; text-overflow: ellipsis; }
+.bracket-team small { flex-shrink: 0; font-size: 10px; }
+.bracket-team.is-winner { color: var(--bracket-gold); }
+.bracket-team.is-eliminated { opacity: .65; }
+
+.bracket-tree { display: grid; }
+.bracket-card, .bracket-champion { position: relative; align-self: center; min-width: 0; }
+.bracket-lines { position: absolute; }

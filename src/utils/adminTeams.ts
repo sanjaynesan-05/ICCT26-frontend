@@ -3,7 +3,7 @@
  *
  * A team registration now carries only:
  * - team + church name, captain & vice-captain contact details
- * - 13–17 players (name + generated player ID)
+ * - 17 players (name + generated player ID)
  * - one payment receipt (Cloudinary URL)
  * - registration status: pending | confirmed | rejected
  *

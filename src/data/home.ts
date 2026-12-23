@@ -20,7 +20,7 @@ export const TOURNAMENT = {
   firstBall: '2027-01-23T00:00:00', // day 1
   lastDay: '2027-01-24T00:00:00', // final day
   entryFee: 2027,
-  minPlayers: 13,
+  minPlayers: 17,
   maxPlayers: 17,
   format: 'Red Tennis Ball',
   city: 'Coimbatore',

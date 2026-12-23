@@ -79,7 +79,7 @@ export const AT_A_GLANCE: GlanceFact[] = [
   { label: 'Overs: Round of 16 & quarter-finals', value: '8 overs per side' },
   { label: 'Overs: semi-finals & final', value: '10 overs per side if time allows, otherwise 8' },
   { label: 'Players on field', value: '11 per side' },
-  { label: 'Approx. match time', value: '8 overs: 50–55 min · 10 overs: 60–70 min' },
+  { label: 'Approx. match time', value: '8 overs: 40–45 min · 10 overs: 50–55 min' },
 ]
 
 export const OVERS_DECISION_NOTE =
@@ -276,7 +276,7 @@ export const IMPORTANT_NOTE =
 /** Short list shown on the Registration page */
 export const KEY_RULES: string[] = [
   'One team per church. Registration is confirmed only after the entry fee is verified.',
-  `Register ${TOURNAMENT.minPlayers}–17 players (11 playing + up to 6 substitutes). No squad changes after registration.`,
+  `Register 17 players (11 playing + up to 6 substitutes). No squad changes after registration.`,
   '16-team straight knockout: lose once and you are out.',
   'Round of 16 and quarter-finals: 8 overs per side. Semi-finals and final: 10 overs if time allows.',
   'Maximum 2 overs per bowler. No LBW. Red tennis ball supplied by the organisers.',

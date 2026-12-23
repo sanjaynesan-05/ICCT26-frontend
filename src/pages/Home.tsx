@@ -361,7 +361,7 @@ const HowToRegister = () => {
     {
       icon: ClipboardList,
       title: 'Fill your team details',
-      body: `Church, team name, captain & vice-captain, and ${TOURNAMENT.minPlayers}–${TOURNAMENT.maxPlayers} players. One team per church.`,
+      body: `Church, team name, captain & vice-captain, and 17 players. One team per church.`,
     },
     {
       icon: QrCode,
@@ -592,7 +592,7 @@ const About = () => {
         <motion.div {...fadeUp} transition={{ duration: 0.45, delay: 0.1 }} className="relative mx-3 lg:mx-0">
           <div className="absolute -inset-3 rotate-2 rounded-3xl bg-gold/90" aria-hidden />
           <img
-            src="/about.jpg"
+            src="https://res.cloudinary.com/dplaeuuqk/image/upload/v1798021011/DSC00968_xnc2xs.webp"
             alt="Players at a previous ICCT season"
             className="relative aspect-[4/3] w-full rounded-3xl object-cover shadow-card-dark"
             loading="lazy"

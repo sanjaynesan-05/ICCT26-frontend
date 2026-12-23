@@ -357,7 +357,7 @@ const Rules = () => {
                   <p className="font-bold text-ink">{BRACKET_CAPTION}</p>
                   <p className="text-sm text-muted-dark">{BRACKET_SUBCAPTION}</p>
                 </div>
-                <KnockoutBracket tone="light" treeFrom="xl" />
+                <KnockoutBracket tone="light" />
               </div>
 
               <Link
