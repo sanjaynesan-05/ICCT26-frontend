@@ -1,239 +1,104 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Trophy } from 'lucide-react'
-import { KNOCKOUT_ROUNDS, type BracketMatch, type BracketRound } from '../data/rules'
-import { type Match, formatScore, hasScore, mapBracket } from '../utils/fixtures'
-import { cn } from '../lib/utils'
-
-/**
- * The 16-team knockout draw (M1 → M15).
- * Without data it shows the draw template (Team 1 vs Team 2, Winner M1 …).
- * Given live matches from the schedule API, each slot fills in by round and
- * match order, so the bracket tracks the tournament as it is played.
- */
-
-type Tone = 'dark' | 'light'
+import { KNOCKOUT_ROUNDS, type BracketMatch } from '../data/rules'
+import { mapBracket, formatScore, type Match } from '../utils/fixtures'
+import './TournamentBracket.css'
 
 interface Props {
-  tone?: Tone
-  matches?: Match[] | null
+  tone?: 'dark' | 'light'
+  matches?: (BracketMatch | Match)[] | null
   className?: string
-  /** Breakpoint from which the full tree is drawn (below it: round-by-round list) */
-  treeFrom?: 'lg' | 'xl'
 }
 
-const TREE_BP = {
-  lg: { tree: 'hidden lg:block', list: 'lg:hidden' },
-  xl: { tree: 'hidden xl:block', list: 'xl:hidden' },
+const CARD_HEIGHT = 72
+const ROW_HEIGHT = 86
+const HEIGHT = ROW_HEIGHT * 8
+const CARD_WIDTH = 148
+const GAP = 38
+const WIDTH = CARD_WIDTH * 5 + GAP * 4
+
+/** A match sits at the midpoint of the first-round matches feeding it. */
+function position(round: number, index: number) {
+  return ROW_HEIGHT * (index + 0.5) * 2 ** round
 }
 
-const styles = (tone: Tone) =>
-  tone === 'dark'
-    ? {
-        card: 'border-white/10 bg-ink-800 text-white',
-        final: 'border-gold/70 bg-ink-700 text-white',
-        label: 'text-muted',
-        placeholder: 'text-white/55',
-        divider: 'border-white/10',
-        line: 'bg-white/20',
-        head: 'text-white',
-        sub: 'text-muted',
-      }
-    : {
-        card: 'border-surface-line bg-white text-ink',
-        final: 'border-gold bg-gold/10 text-ink',
-        label: 'text-muted-dark',
-        placeholder: 'text-ink/55',
-        divider: 'border-surface-line',
-        line: 'bg-ink/20',
-        head: 'text-ink',
-        sub: 'text-muted-dark',
-      }
-
-/* ------------------------------------------------------------------ */
-/* One match box                                                       */
-/* ------------------------------------------------------------------ */
-
-const Side = ({
-  name,
-  score,
-  state,
-  tone,
-}: {
-  name: string
-  score?: string
-  state: 'placeholder' | 'team' | 'winner' | 'loser'
-  tone: Tone
-}) => {
-  const s = styles(tone)
-  return (
-    <div className="flex min-w-0 items-center justify-between gap-2">
-      <span
-        className={cn(
-          'min-w-0 truncate text-[13px] leading-5',
-          state === 'placeholder' && s.placeholder,
-          state === 'team' && 'font-semibold',
-          state === 'winner' && cn('font-bold', tone === 'dark' ? 'text-gold' : 'text-ink'),
-          state === 'loser' && cn('font-semibold opacity-50', tone === 'dark' ? '' : 'line-through decoration-ink/30')
-        )}
-        title={name}
-      >
-        {name}
-      </span>
-      {score && <span className="shrink-0 font-display text-base leading-5 tabular-nums">{score}</span>}
-    </div>
-  )
-}
-
-const MatchBox = ({ slot, match, tone }: { slot: BracketMatch; match?: Match; tone: Tone }) => {
-  const s = styles(tone)
-  const isFinal = slot.no === 15
-  const winner = match?.result?.winner
-  const sideState = (name: string) =>
-    !match ? 'placeholder' : !winner ? 'team' : winner === name ? 'winner' : 'loser'
-
-  const home = match?.team1 || slot.home
-  const away = match?.team2 || slot.away
+export function TournamentBracket({ tone = 'dark', matches, className = '' }: Props) {
+  const [fit, setFit] = useState(false)
+  const viewport = useRef<HTMLDivElement>(null)
+  const [scale, setScale] = useState(1)
+  useEffect(() => {
+    const element = viewport.current
+    if (!element) return
+    const observer = new ResizeObserver(() => setScale(Math.min(1, element.clientWidth / WIDTH)))
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+  const draw = useMemo(() => {
+    const scheduled = (matches ?? []).filter((m): m is Match => 'match_number' in m)
+    const supplied = new Map<number, BracketMatch>((matches ?? [])
+      .filter((m): m is BracketMatch => 'no' in m).map(m => [m.no, m]))
+    mapBracket(scheduled).forEach((m, no) => supplied.set(no, { no, home: m.team1, away: m.team2 }))
+    return KNOCKOUT_ROUNDS.map(round => ({
+      ...round,
+      matches: round.matches.map(match => supplied.get(match.no) ?? match),
+    }))
+  }, [matches])
+  const scheduled = mapBracket((matches ?? []).filter((m): m is Match => 'match_number' in m))
+  const champion = scheduled.get(15)?.result?.winner ?? 'Winner M15'
 
   return (
-    <div
-      className={cn(
-        'relative w-full rounded-xl border px-3 py-2 shadow-sm',
-        isFinal ? s.final : s.card,
-        isFinal && 'ring-2 ring-gold/25'
-      )}
-    >
-      <div className="mb-1 flex items-center justify-between gap-2">
-        <span className={cn('text-[11px] font-bold uppercase tracking-wider', isFinal ? (tone === 'dark' ? 'text-gold' : 'text-ink') : s.label)}>
-          M{slot.no}
-          {slot.tag && <span className="font-semibold"> · {slot.tag}</span>}
-        </span>
-        {match?.status === 'live' ? (
-          <span className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-flame-light">
-            <span className="h-1.5 w-1.5 rounded-full bg-flame-light animate-live-dot" /> Live
-          </span>
-        ) : isFinal ? (
-          <Trophy className="h-3.5 w-3.5 text-gold" aria-hidden />
-        ) : null}
+    <section className={`tournament-bracket bracket-${tone} ${className}`} aria-label="Tournament knockout bracket">
+      <div className="bracket-toolbar">
+        <span className="bracket-hint">{fit ? 'Full bracket view' : 'Swipe to explore bracket'}</span>
+        <button type="button" onClick={() => setFit(!fit)} aria-pressed={fit}>
+          {fit ? 'Readable view' : 'Fit to screen'}
+        </button>
       </div>
-      <div className={cn('space-y-0.5', match && 'pt-0.5')}>
-        <Side
-          name={home}
-          tone={tone}
-          state={sideState(home)}
-          score={match && hasScore(match.team1_first_innings_runs) ? formatScore(match.team1_first_innings_runs, match.team1_first_innings_wickets) : undefined}
-        />
-        {!match && <p className={cn('text-[10px] font-bold uppercase tracking-[0.2em]', tone === 'dark' ? 'text-flame-light' : 'text-flame')}>vs</p>}
-        <Side
-          name={away}
-          tone={tone}
-          state={sideState(away)}
-          score={match && hasScore(match.team2_first_innings_runs) ? formatScore(match.team2_first_innings_runs, match.team2_first_innings_wickets) : undefined}
-        />
-      </div>
-    </div>
-  )
-}
-
-/* ------------------------------------------------------------------ */
-/* Round header                                                        */
-/* ------------------------------------------------------------------ */
-
-const RoundHead = ({ round, tone }: { round: BracketRound; tone: Tone }) => {
-  const s = styles(tone)
-  return (
-    <div className="flex items-baseline justify-between gap-2">
-      <h3 className={cn('font-display text-xl leading-none tracking-wide', s.head)}>{round.title}</h3>
-      <span
-        className={cn(
-          'shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider',
-          round.overs.startsWith('10') ? 'bg-gold text-ink-900' : tone === 'dark' ? 'bg-white/10 text-muted' : 'bg-surface text-muted-dark'
-        )}
-      >
-        {round.overs}
-      </span>
-    </div>
-  )
-}
-
-/* ------------------------------------------------------------------ */
-/* Bracket                                                             */
-/* ------------------------------------------------------------------ */
-
-const GAP = 40 // px between columns; connectors live in this gutter
-
-const KnockoutBracket = ({ tone = 'dark', matches, className, treeFrom = 'lg' }: Props) => {
-  const filled = useMemo(() => mapBracket(matches), [matches])
-  const s = styles(tone)
-  const last = KNOCKOUT_ROUNDS.length - 1
-
-  return (
-    <div className={className}>
-      {/* Desktop: full bracket tree */}
-      <div className={TREE_BP[treeFrom].tree}>
-        <div className="grid grid-cols-4" style={{ columnGap: GAP }}>
-          {KNOCKOUT_ROUNDS.map((round) => (
-            <div key={round.id} className={cn('border-b pb-2', s.divider)}>
-              <RoundHead round={round} tone={tone} />
-            </div>
-          ))}
-        </div>
-        <div className="mt-3 grid grid-cols-4" style={{ columnGap: GAP }}>
-          {KNOCKOUT_ROUNDS.map((round, ri) => {
-            // Group matches into feeding pairs (M1+M2 → M9, …)
-            const pairs: BracketMatch[][] = []
-            for (let i = 0; i < round.matches.length; i += 2) pairs.push(round.matches.slice(i, i + 2))
-            const connect = ri < last
-            return (
-              <div key={round.id} className="flex flex-col">
-                {pairs.map((pair, pi) => (
-                  <div key={pi} className="relative flex flex-1 flex-col">
-                    {pair.map((slot) => (
-                      <div key={slot.no} className="relative flex flex-1 items-center py-1.5">
-                        <MatchBox slot={slot} match={filled.get(slot.no)} tone={tone} />
-                        {connect && (
-                          <span className={cn('absolute left-full top-1/2 h-px', s.line)} style={{ width: GAP / 2 }} aria-hidden />
-                        )}
-                      </div>
-                    ))}
-                    {connect && pair.length === 2 && (
-                      <>
-                        <span
-                          className={cn('absolute bottom-1/4 top-1/4 w-px', s.line)}
-                          style={{ left: `calc(100% + ${GAP / 2}px)` }}
-                          aria-hidden
-                        />
-                        <span
-                          className={cn('absolute top-1/2 h-px', s.line)}
-                          style={{ left: `calc(100% + ${GAP / 2}px)`, width: GAP / 2 }}
-                          aria-hidden
-                        />
-                      </>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )
-          })}
-        </div>
-      </div>
-
-      {/* Mobile / tablet: round by round */}
-      <div className={cn('space-y-8', TREE_BP[treeFrom].list)}>
-        {KNOCKOUT_ROUNDS.map((round) => (
-          <section key={round.id}>
-            <div className={cn('mb-3 border-b pb-2', s.divider)}>
-              <RoundHead round={round} tone={tone} />
-            </div>
-            <div className={cn('grid gap-3', round.matches.length > 1 && 'sm:grid-cols-2')}>
-              {round.matches.map((slot) => (
-                <MatchBox key={slot.no} slot={slot} match={filled.get(slot.no)} tone={tone} />
+      <div ref={viewport} className={`bracket-scroll ${fit ? 'is-fit' : ''}`} tabIndex={fit ? undefined : 0} aria-label="Bracket viewing area">
+        <div className="bracket-canvas" style={{ width: WIDTH * (fit ? scale : 1), height: (HEIGHT + 38) * (fit ? scale : 1) }}>
+          <div className="bracket-inner" style={{ width: WIDTH, height: HEIGHT + 38, transform: fit ? `scale(${scale})` : undefined }}>
+            <div className="bracket-headings">
+              {[...draw.map(r => r.title), 'Champion'].map((title, index) => (
+                <div key={title} className={index >= 3 ? 'bracket-gold' : ''}>{title}</div>
               ))}
             </div>
-          </section>
-        ))}
+            <div className="bracket-tree" style={{ height: HEIGHT, gridTemplateColumns: `repeat(5, ${CARD_WIDTH}px)`, columnGap: GAP, gridTemplateRows: `repeat(16, ${ROW_HEIGHT / 2}px)` }}>
+              <svg className="bracket-lines" width={WIDTH} height={HEIGHT} aria-hidden="true">
+                {draw.map((round, r) => round.matches.map((match, i) => {
+                  const x = r * (CARD_WIDTH + GAP) + CARD_WIDTH
+                  const y = position(r, i)
+                  if (r === 3) return <path key={match.no} className="bracket-gold-line" d={`M ${x} ${y} H ${x + GAP}`} />
+                  const target = position(r + 1, Math.floor(i / 2))
+                  return <path key={match.no} d={`M ${x} ${y} H ${x + GAP / 2} V ${target} H ${x + GAP}`} />
+                }))}
+              </svg>
+              {draw.map((round, r) => round.matches.map((match, i) => (
+                <article key={match.no} className={`bracket-card ${r === 3 ? 'bracket-final' : ''}`}
+                  style={{ gridColumn: r + 1, gridRow: `${i * 2 ** (r + 1) + 1} / span ${2 ** (r + 1)}`, height: CARD_HEIGHT }}>
+                  <div className="bracket-id">M{match.no}{match.tag ? ` · ${match.tag}` : ''}</div>
+                  {[match.home, match.away].map((team, side) => {
+                    const result = scheduled.get(match.no)
+                    const winner = result?.result?.winner
+                    const score = side === 0 ? result?.team1_first_innings_runs : result?.team2_first_innings_runs
+                    const wickets = side === 0 ? result?.team1_first_innings_wickets : result?.team2_first_innings_wickets
+                    return <div key={side} className={`bracket-team ${winner ? winner === team ? 'is-winner' : 'is-eliminated' : ''}`} title={team}>
+                      <span>{team}</span><small>{score != null ? formatScore(score, wickets) : ''}</small>
+                    </div>
+                  })}
+                </article>
+              )))}
+              <div className="bracket-champion" style={{ gridColumn: 5, gridRow: '1 / span 16' }}>
+                <Trophy size={28} aria-hidden="true" />
+                <strong>Champion</strong>
+                <span>{champion}</span>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
-    </div>
+      <p className="bracket-overs">Round of 16 &amp; quarter-finals · 8 overs &nbsp; | &nbsp; Semi-finals &amp; final · 10 overs if time allows, otherwise 8</p>
+    </section>
   )
 }
 
-export default KnockoutBracket
+export default TournamentBracket

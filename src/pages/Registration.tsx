@@ -101,7 +101,7 @@ interface RegistrationResponse {
 // ============================================================================
 
 // Set to true to close/lock registration
-const REGISTRATION_CLOSED = false
+const REGISTRATION_CLOSED = true
 
 /**
  * DOOMSDAY countdown target — the official ICCT'27 registration deadline.
