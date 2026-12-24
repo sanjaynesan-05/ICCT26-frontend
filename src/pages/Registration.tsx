@@ -100,7 +100,7 @@ interface RegistrationResponse {
 // ============================================================================
 
 // Set to true to close/lock registration
-const REGISTRATION_CLOSED = true
+const REGISTRATION_CLOSED = false
 
 const MIN_PLAYERS = REGISTRATION_CONFIG.minPlayers
 const MAX_PLAYERS = REGISTRATION_CONFIG.maxPlayers
