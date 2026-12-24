@@ -44,21 +44,17 @@ const ScrollToTop = () => {
 }
 
 /**
- * Public site chrome. The footer is omitted on /registration so the
- * DOOMSDAY countdown stays a true full-screen experience.
+ * Public site chrome.
  */
 const PublicLayout = () => {
   const { pathname } = useLocation()
-  const showFooter = pathname !== '/registration'
 
   return (
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.6 }}
-      className={`flex min-h-screen flex-col ${
-        pathname === '/registration' ? 'doomsday-theme bg-[#020806]' : 'bg-ink-900'
-      }`}
+      className="flex min-h-screen flex-col bg-ink-900"
     >
       <Navbar />
       <main className="flex-1">
@@ -76,7 +72,7 @@ const PublicLayout = () => {
           </AnimatePresence>
         </Suspense>
       </main>
-      {showFooter && <Footer />}
+      <Footer />
     </motion.div>
   )
 }
@@ -154,7 +150,7 @@ function App() {
                 }
               />
 
-              {/* Public Routes (Navbar everywhere; footer is hidden on the full-screen registration countdown) */}
+              {/* Public Routes (Navbar everywhere; footer is hidden on registration) */}
               <Route path="/*" element={<PublicLayout />} />
             </Routes>
           </Suspense>
