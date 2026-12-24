@@ -64,7 +64,6 @@ import {
 } from '../utils/apiClient'
 import Portal from '../components/Portal'
 import TearTicket from '../components/TearTicket'
-import DoomsdayCountdown from '../components/DoomsdayCountdown'
 
 // ============================================================================
 // TYPES
@@ -102,13 +101,6 @@ interface RegistrationResponse {
 
 // Set to true to close/lock registration
 const REGISTRATION_CLOSED = true
-
-/**
- * DOOMSDAY countdown target — the official ICCT'27 registration deadline.
- * Change this single value to update the countdown (ISO 8601, local time).
- * PLACEHOLDER: 24 December 2026, 11:00 AM — replace if the committee confirms another date.
- */
-export const REGISTRATION_COUNTDOWN_TARGET = '2026-12-24T11:00:00'
 
 const MIN_PLAYERS = REGISTRATION_CONFIG.minPlayers
 const MAX_PLAYERS = REGISTRATION_CONFIG.maxPlayers
@@ -804,15 +796,24 @@ const Registration = () => {
     transition: { duration: 0.25 },
   }
 
-  // Registration locked → cinematic DOOMSDAY countdown (shown while REGISTRATION_CLOSED is true)
+  // Registration locked until organisers announce reopening.
   if (REGISTRATION_CLOSED) {
     return (
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
         <SEO
           title="Team Registration"
-          description="ICCT'27 team registration is opening soon. Follow the countdown to the registration deadline."
+          description="Registration is postponed and will reopen after Christmas. The new date will be announced shortly."
         />
-        <DoomsdayCountdown targetDate={REGISTRATION_COUNTDOWN_TARGET} />
+        <PageHero
+          eyebrow="Season 4 · Entry ₹2,027 per team"
+          title="Registration is closed"
+          description="Registration is postponed and will reopen after Christmas. The new date will be announced shortly."
+        >
+          <p className="mt-4 max-w-2xl text-sm text-muted-dark md:text-base">
+            We wish you and your family a Merry Christmas filled with joy, peace, love, and happiness! 🎄✨
+          </p>
+          <p className="mt-3 text-sm text-muted-dark">Thank you for your kind cooperation and understanding. ❤️</p>
+        </PageHero>
       </motion.div>
     )
   }
