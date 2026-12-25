@@ -23,7 +23,7 @@ const canHover = () => typeof window !== 'undefined' && window.matchMedia('(hove
 
 const Photo = ({ c, large }: { c: Champion; large?: boolean }) =>
   c.image ? (
-    <img src={c.image} alt={`${c.team || 'Champions'} — ${c.edition}`} className="h-full w-full object-cover" />
+    <img src={c.image} alt={`${c.team || 'Champions'} — ${c.edition}`} className={cn('h-full w-full', large ? 'object-contain' : 'object-cover')} />
   ) : (
     <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-ink bg-stripes text-center">
       <ImageIcon className={cn('text-white/35', large ? 'h-10 w-10' : 'h-7 w-7')} />
@@ -189,12 +189,12 @@ const ChampionsCarousel = () => {
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: 8, scale: 0.97 }}
                         transition={{ duration: 0.15 }}
-                        className="pointer-events-none absolute bottom-full left-1/2 z-40 mb-3 hidden w-72 rounded-2xl bg-white text-ink shadow-[0_20px_50px_rgba(0,0,0,0.45)] lg:block"
+                        className="pointer-events-none absolute bottom-full left-1/2 z-40 mb-3 hidden w-[min(36rem,calc(100vw-3rem))] rounded-2xl bg-white text-ink shadow-[0_20px_50px_rgba(0,0,0,0.45)] lg:block"
                         style={{ x: '-50%' }}
                         role="tooltip"
                       >
                         <div className="overflow-hidden rounded-2xl">
-                          <Details entry={entry} />
+                          <Details entry={entry} large />
                         </div>
                         <span className="absolute -bottom-1.5 left-1/2 h-3 w-3 -translate-x-1/2 rotate-45 bg-white" />
                       </motion.div>

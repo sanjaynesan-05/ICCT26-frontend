@@ -6,15 +6,12 @@
 
 import { motion, AnimatePresence } from 'framer-motion'
 import { useState, useEffect } from 'react'
-import { Link } from 'react-router-dom'
 import {
   Plus,
   Check,
   ChevronRight,
   ChevronLeft,
-  ChevronDown,
   AlertTriangle,
-  ArrowRight,
   Copy,
   Mail,
   QrCode,
@@ -29,7 +26,8 @@ import { SearchableSelect } from '../components/SearchableSelect'
 import { fetchChurchAvailability, isChurchLocked, type ChurchAvailability } from '../utils/churchAvailability'
 import SEO from '../components/SEO'
 import { REGISTRATION_CONFIG } from '../data/registration'
-import { KEY_RULES } from '../data/rules'
+import { TOURNAMENT_GUIDELINES, REMAINING_RULES_NOTE, FINAL_SQUAD_POLICY, FINAL_SQUAD_EXAMPLE, FINAL_SQUAD_ADVICE } from '../data/registrationRules'
+import { TOURNAMENT } from '../data/home'
 import { warmUpBackend, ensureBackendAwake, useBackendStatus } from '../utils/backendWarmup'
 
 // Import production utilities
@@ -218,6 +216,7 @@ const Registration = () => {
   const [ticketTorn, setTicketTorn] = useState(false)
   const [idCopied, setIdCopied] = useState(false)
   const [availabilityLoading, setAvailabilityLoading] = useState(true)
+  const [clockNow, setClockNow] = useState(() => Date.now())
   const [availabilityError, setAvailabilityError] = useState('')
   const [registrationAvailability, setRegistrationAvailability] = useState<RegistrationAvailability | null>(null)
   const [registrationClosedMessage, setRegistrationClosedMessage] = useState('Registration is full.')
@@ -270,6 +269,11 @@ const Registration = () => {
 
   useEffect(() => {
     void loadRegistrationAvailability()
+  }, [])
+
+  useEffect(() => {
+    const interval = window.setInterval(() => setClockNow(Date.now()), 30_000)
+    return () => window.clearInterval(interval)
   }, [])
 
   // ========== INITIALIZATION ==========
@@ -855,16 +859,66 @@ const Registration = () => {
     transition: { duration: 0.25 },
   }
 
+  const isBeforeRegistrationOpen = clockNow < Date.parse(TOURNAMENT.registrationOpens)
+
+  if (isBeforeRegistrationOpen) {
+    const remainingMs = Math.max(0, Date.parse(TOURNAMENT.registrationOpens) - clockNow)
+    const countdownParts = [
+      { label: 'Days', value: Math.floor(remainingMs / 86_400_000) },
+      { label: 'Hours', value: Math.floor((remainingMs / 3_600_000) % 24) },
+      { label: 'Minutes', value: Math.floor((remainingMs / 60_000) % 60) },
+      { label: 'Seconds', value: Math.floor((remainingMs / 1000) % 60) },
+    ]
+    return (
+      <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+        <SEO title="Registration opens December 27" description="ICCT’27 team registration opens on December 27, 2026 at 5:00 PM IST." />
+        <PageHero
+          eyebrow="ICCT’27 · Season 4"
+          title="Registration opens soon"
+          description="Get your team ready. Registration will open at the announced time below."
+        />
+        <section className="bg-surface px-4 py-12 text-ink md:py-16">
+          <div className="page-container max-w-4xl">
+            <div className="relative overflow-hidden rounded-2xl border border-ink/10 bg-ink p-6 text-center text-white shadow-card md:p-10">
+              <div className="pointer-events-none absolute inset-0 bg-stripes opacity-40" aria-hidden="true" />
+              <div className="relative">
+                <p className="text-xs font-bold uppercase tracking-[0.2em] text-gold">Registration opens in</p>
+                <div className="mx-auto mt-6 grid max-w-2xl grid-cols-4 gap-2 sm:gap-4" aria-label="Countdown to registration opening">
+                  {countdownParts.map(({ label, value }) => (
+                    <div key={label} className="rounded-xl border border-white/10 bg-white/[0.06] px-2 py-4 sm:px-4 sm:py-5">
+                      <span className="block font-display text-3xl leading-none text-gold tabular-nums sm:text-5xl">{String(value).padStart(2, '0')}</span>
+                      <span className="mt-2 block text-[10px] font-semibold uppercase tracking-wider text-white/60 sm:text-xs">{label}</span>
+                    </div>
+                  ))}
+                </div>
+                <p className="mt-6 text-sm text-white/70">Team registration opens</p>
+                <p className="mt-1 text-xl font-semibold sm:text-2xl">27 December 2026 · 5:00 PM IST</p>
+              </div>
+            </div>
+          </div>
+        </section>
+      </motion.div>
+    )
+  }
+
   if (availabilityLoading || availabilityError || registrationAvailability?.is_open === false) {
     return (
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
         <SEO
           title="Team Registration"
-          description="Registration is postponed and will reopen after Christmas. The new date will be announced shortly."
+          description={availabilityLoading
+            ? 'Checking registration status for ICCT ’27.'
+            : availabilityError
+              ? 'Registration availability could not be checked.'
+              : 'Registration is closed.'}
         />
         <PageHero
           eyebrow="Season 4 · Entry ₹2,027 per team"
-          title="Registration is closed"
+          title={availabilityLoading
+            ? 'Team Registration'
+            : availabilityError
+              ? 'Registration status unavailable'
+              : 'Registration is closed'}
           description={availabilityLoading
             ? 'Checking registration availability…'
             : availabilityError
@@ -1039,28 +1093,36 @@ const Registration = () => {
                     </div>
                   </div>
 
-                  {/* Key rules */}
-                  <details className="group mt-8 rounded-xl border border-surface-line bg-surface" open>
-                    <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-4">
-                      <span className="flex items-center gap-2 font-semibold text-ink">
-                        <ShieldCheck className="h-5 w-5 text-pitch" /> Key rules
-                      </span>
-                      <ChevronDown className="h-5 w-5 text-muted-dark transition-transform group-open:rotate-180" />
-                    </summary>
-                    <ul className="space-y-2.5 border-t border-surface-line px-4 py-4 text-sm text-ink/80">
-                      {KEY_RULES.map((rule, i) => (
-                        <li key={i} className="flex gap-3">
-                          <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-gold" />
-                          <span>{rule}</span>
-                        </li>
-                      ))}
-                    </ul>
-                    <div className="border-t border-surface-line px-4 py-3">
-                      <Link to="/rules" className="inline-flex items-center gap-1 text-sm font-semibold text-ink hover:underline">
-                        Read the full rules <ArrowRight className="h-4 w-4" />
-                      </Link>
+                  {/* Tournament and squad rules */}
+                  <section className="mt-8 rounded-xl border border-surface-line bg-white p-5 font-body sm:p-6" aria-labelledby="registration-rules-heading">
+                    <h3 id="registration-rules-heading" className="flex items-center gap-2 text-lg font-semibold text-ink">
+                      <ShieldCheck className="h-5 w-5 text-pitch" /> Tournament &amp; Squad Registration Rules
+                    </h3>
+
+                    <div className="mt-5">
+                      <h4 className="mb-3 text-sm font-semibold text-ink">Tournament Guidelines</h4>
+                      <ol className="list-inside list-decimal space-y-2.5 text-sm leading-relaxed text-ink/80">
+                          {TOURNAMENT_GUIDELINES.map(({ term, text }, index) => (
+                            <li key={term} value={index + 1}>
+                              <strong className="text-ink">{term}:</strong> {text}
+                            </li>
+                          ))}
+                      </ol>
+
+                      <div className="mt-5 border-t border-surface-line pt-4">
+                        <h4 className="text-sm font-semibold text-ink">Remaining Rules &amp; Guidelines</h4>
+                        <p className="mt-1 text-sm leading-relaxed text-ink/80">{REMAINING_RULES_NOTE}</p>
+                      </div>
+
+                      <div className="mt-5 border-t border-surface-line pt-4" aria-labelledby="final-squad-heading">
+                        <h4 id="final-squad-heading" className="text-sm font-semibold text-ink">Important Notice: Final Squad Policy</h4>
+                        <p className="mt-1 text-sm font-medium leading-relaxed text-ink">{FINAL_SQUAD_POLICY}</p>
+                        <p className="mt-2 text-sm leading-relaxed text-ink/80"><strong className="text-ink">Example:</strong> {FINAL_SQUAD_EXAMPLE}</p>
+                        <p className="mt-2 text-sm leading-relaxed text-ink/80">{FINAL_SQUAD_ADVICE}</p>
+                      </div>
+
                     </div>
-                  </details>
+                  </section>
 
                   <label
                     htmlFor="acceptTerms"
@@ -1331,7 +1393,7 @@ const Registration = () => {
                     <Check className="h-8 w-8" strokeWidth={3} />
                   </span>
                   <p className="mt-4 text-eyebrow uppercase text-gold">Registration submitted</p>
-                  <h2 className="mt-1 text-4xl text-white md:text-5xl">You're on the team sheet!</h2>
+                  <h2 className="mt-1 text-4xl text-white md:text-5xl">Onboarding to ICCT ’27</h2>
                 </div>
 
                 {/* Tear-off ticket */}
@@ -1370,33 +1432,25 @@ const Registration = () => {
                         <p className="truncate font-display text-4xl leading-tight text-white">{formData.teamName}</p>
                         <p className="truncate text-sm text-white/70">{formData.churchName}</p>
                       </div>
-                      <div className="flex items-end justify-between gap-3">
-                        <div className="min-w-0">
-                          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-white/50">Team ID</p>
-                          {registeredTeamId && registeredTeamId !== 'PENDING' ? (
-                            <p className="truncate font-display text-3xl leading-none tracking-wider text-gold">{registeredTeamId}</p>
-                          ) : (
-                            <p className="text-sm font-semibold text-white/85">Emailed after approval</p>
-                          )}
-                        </div>
-                        <span
-                          className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${
-                            registeredStatus === 'confirmed' ? 'bg-pitch text-white' : 'bg-gold/20 text-gold'
-                          }`}
-                        >
-                          {registeredStatus === 'confirmed' ? 'Confirmed' : 'Pending'}
-                        </span>
+                      <div className="flex items-center gap-3 text-gold/90" aria-hidden="true">
+                        <span className="h-px flex-1 border-t border-dotted border-gold/70" />
+                        <span className="text-[10px] font-bold uppercase tracking-[0.2em]">ICCT ’27</span>
                       </div>
                     </div>
                   </TearTicket>
                 </div>
 
-                <p className={`mt-4 text-center text-xs ${ticketTorn ? 'font-semibold text-gold' : 'text-white/50'}`} aria-live="polite">
-                  {ticketTorn ? 'Stub torn — welcome to ICCT\'27!' : 'Drag the gold stub to tear it off'}
+                <p className={`mt-4 text-center text-sm font-semibold ${ticketTorn ? 'text-gold' : 'text-white/80'}`} aria-live="polite">
+                  {ticketTorn ? 'Ticket opened — your team details are below.' : 'Tear this ticket to reveal your Team ID and registration details.'}
                 </p>
 
                 {/* Details */}
-                <div className="mt-6 rounded-2xl bg-white p-5 text-ink shadow-2xl md:p-6">
+                <AnimatePresence>
+                {ticketTorn && <motion.div
+                  initial={{ opacity: 0, y: 14 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="mt-6 rounded-2xl bg-white p-5 text-ink shadow-2xl md:p-6"
+                >
                   {registeredTeamId && registeredTeamId !== 'PENDING' && (
                     <div className="mb-4 flex items-center justify-between gap-3 rounded-xl bg-surface px-4 py-3">
                       <div className="min-w-0">
@@ -1449,7 +1503,8 @@ const Registration = () => {
                   <button type="button" onClick={closeSuccess} className="btn-gold mt-5 w-full !py-4">
                     Done
                   </button>
-                </div>
+                </motion.div>}
+                </AnimatePresence>
               </motion.div>
             </div>
           </motion.div>

@@ -602,6 +602,7 @@ const TearTicket: React.FC<TearTicketProps> = ({
   const onStubUp = (e: PointerEvent<HTMLDivElement>) => {
     const s = sim.current;
     if (s.id !== e.pointerId) return;
+    const wasTap = e.type === 'pointerup' && Math.hypot(s.point.x - s.start.x, s.point.y - s.start.y) < 12;
     s.id = null;
     try {
       if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
@@ -614,6 +615,8 @@ const TearTicket: React.FC<TearTicketProps> = ({
       s.spin = clamp(s.vx * 0.004, -6, 6) + 1.2 * s.sign;
       s.age = 0;
       s.phase = 'drop';
+    } else if (s.phase === 'held' && wasTap) {
+      tearNow();
     } else if (s.phase === 'held') {
       s.phase = 'return';
     }
