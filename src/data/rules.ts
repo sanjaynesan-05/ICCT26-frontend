@@ -96,10 +96,10 @@ export const MATCH_RULES_COLUMNS = {
 
 export const MATCH_RULES_TABLE: MatchRuleRow[] = [
   { rule: 'Max overs per bowler', short: '2', long: '2' },
-  { rule: 'Powerplay (only 2 fielders outside the circle)', short: 'Over 1', long: 'Overs 1–2' },
+  { rule: 'Powerplay (only 2 fielders outside the circle)', short: 'Over 1-2', long: 'Overs 1–2' },
   { rule: 'After powerplay (max fielders outside the circle)', short: '5', long: '5' },
-  { rule: 'Time allowed per innings', short: '20 minutes', long: '25 minutes' },
-  { rule: 'Innings break', short: '3 minutes', long: '3 minutes' },
+  { rule: 'Time allowed per innings', short: '25 minutes', long: '25 minutes' },
+  { rule: 'Innings break', short: '5 minutes', long: '3 minutes' },
 ]
 
 /* ------------------------------------------------------------------ */

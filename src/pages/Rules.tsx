@@ -45,7 +45,7 @@ import {
 import { cn } from '../lib/utils'
 
 // Set to true to close/lock rules page, false to publish it
-const RULES_CLOSED = true
+const RULES_CLOSED = false
 
 const sectionIcons: Record<string, LucideIcon> = {
   registration: ClipboardList,

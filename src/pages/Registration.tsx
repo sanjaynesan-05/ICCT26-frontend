@@ -60,6 +60,7 @@ import {
   extractErrorCode,
   isSuccessResponse,
   handleAxiosError,
+  getWithRetry,
   BackendResponse
 } from '../utils/apiClient'
 import Portal from '../components/Portal'
@@ -99,8 +100,11 @@ interface RegistrationResponse {
 // CONSTANTS
 // ============================================================================
 
-// Set to true to close/lock registration
-const REGISTRATION_CLOSED = false
+interface RegistrationAvailability {
+  registration_count: number
+  registration_limit: number
+  is_open: boolean
+}
 
 const MIN_PLAYERS = REGISTRATION_CONFIG.minPlayers
 const MAX_PLAYERS = REGISTRATION_CONFIG.maxPlayers
@@ -213,6 +217,10 @@ const Registration = () => {
   const [registeredStatus, setRegisteredStatus] = useState<string>('pending')
   const [ticketTorn, setTicketTorn] = useState(false)
   const [idCopied, setIdCopied] = useState(false)
+  const [availabilityLoading, setAvailabilityLoading] = useState(true)
+  const [availabilityError, setAvailabilityError] = useState('')
+  const [registrationAvailability, setRegistrationAvailability] = useState<RegistrationAvailability | null>(null)
+  const [registrationClosedMessage, setRegistrationClosedMessage] = useState('Registration is full.')
   
   // ========== CHURCH AVAILABILITY STATE ==========
   const [churchAvailability, setChurchAvailability] = useState<ChurchAvailability[] | undefined>()
@@ -239,6 +247,29 @@ const Registration = () => {
   // Re-ping on open: the user may have sat on another page long enough for it to sleep again
   useEffect(() => {
     void warmUpBackend()
+  }, [])
+
+  const loadRegistrationAvailability = async () => {
+    setAvailabilityLoading(true)
+    setAvailabilityError('')
+    try {
+      const response = await getWithRetry<RegistrationAvailability>('/api/registration/availability')
+      if (!isSuccessResponse(response) || !response.data || typeof response.data.is_open !== 'boolean') {
+        throw new Error('The server returned an invalid registration availability response.')
+      }
+      setRegistrationAvailability(response.data)
+      if (response.data.is_open) setRegistrationClosedMessage('Registration is full.')
+    } catch (error) {
+      console.error('Failed to load registration availability:', error)
+      setRegistrationAvailability(null)
+      setAvailabilityError('We could not check registration availability. Please retry before continuing.')
+    } finally {
+      setAvailabilityLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    void loadRegistrationAvailability()
   }, [])
 
   // ========== INITIALIZATION ==========
@@ -481,6 +512,7 @@ const Registration = () => {
 
   // ========== FORM SUBMISSION WITH PRODUCTION FEATURES ==========
   const handleSubmit = async () => {
+    if (availabilityLoading || availabilityError || !registrationAvailability?.is_open) return
     clearValidationErrors()
 
     // Full form validation before submit
@@ -601,6 +633,19 @@ const Registration = () => {
         const errorMessage = extractErrorMessage(response)
         const errorCode = extractErrorCode(response)
 
+        if (errorCode === 'REGISTRATION_FULL') {
+          setRegistrationAvailability((current) => current ? { ...current, is_open: false } : {
+            registration_count: 0,
+            registration_limit: 0,
+            is_open: false,
+          })
+          setRegistrationClosedMessage(errorMessage)
+          saveIdempotencyRecord(idempotencyKey, 'failed')
+          setIsSubmitting(false)
+          setShowProgress(false)
+          return
+        }
+
         console.error('Backend error:', errorCode, errorMessage)
         saveIdempotencyRecord(idempotencyKey, 'failed')
 
@@ -680,6 +725,20 @@ const Registration = () => {
       }, 300)
     } catch (error) {
       console.error('❌ Submit error:', error)
+
+      const response = (error as { response?: { status?: number; data?: { error_code?: string; message?: string } } })?.response
+      if (response?.status === 409 && response.data?.error_code === 'REGISTRATION_FULL') {
+        const message = response.data.message || 'Registration is full.'
+        setRegistrationAvailability((current) => current ? { ...current, is_open: false } : {
+          registration_count: 0,
+          registration_limit: 0,
+          is_open: false,
+        })
+        setRegistrationClosedMessage(message)
+        saveIdempotencyRecord(idempotencyKey, 'failed')
+        setShowProgress(false)
+        return
+      }
 
       const errorMessage = handleAxiosError(error)
       addValidationError('submit', errorMessage)
@@ -796,8 +855,7 @@ const Registration = () => {
     transition: { duration: 0.25 },
   }
 
-  // Registration locked until organisers announce reopening.
-  if (REGISTRATION_CLOSED) {
+  if (availabilityLoading || availabilityError || registrationAvailability?.is_open === false) {
     return (
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
         <SEO
@@ -807,12 +865,19 @@ const Registration = () => {
         <PageHero
           eyebrow="Season 4 · Entry ₹2,027 per team"
           title="Registration is closed"
-          description="Registration is postponed and will reopen after Christmas. The new date will be announced shortly."
+          description={availabilityLoading
+            ? 'Checking registration availability…'
+            : availabilityError
+              ? availabilityError
+              : registrationClosedMessage}
         >
-          <p className="mt-4 max-w-2xl text-sm text-muted-dark md:text-base">
-            We wish you and your family a Merry Christmas filled with joy, peace, love, and happiness! 🎄✨
-          </p>
-          <p className="mt-3 text-sm text-muted-dark">Thank you for your kind cooperation and understanding. ❤️</p>
+          {availabilityError ? (
+            <button type="button" onClick={() => void loadRegistrationAvailability()} className="mt-4 rounded-full border border-current px-5 py-2 font-semibold" disabled={availabilityLoading}>
+              Retry availability check
+            </button>
+          ) : !availabilityLoading ? (
+            <p className="mt-4 max-w-2xl text-sm text-muted-dark md:text-base">Registration is full. Thank you for your interest.</p>
+          ) : null}
         </PageHero>
       </motion.div>
     )
@@ -1218,7 +1283,7 @@ const Registration = () => {
                 <ChevronLeft className="h-5 w-5" /> <span>Previous</span>
               </button>
 
-              <button type="button" onClick={handleNext} disabled={isSubmitting} className="btn-gold flex-1 !px-4 sm:min-w-[9rem] sm:flex-none sm:!px-6">
+              <button type="button" onClick={handleNext} disabled={isSubmitting || availabilityLoading || Boolean(availabilityError) || registrationAvailability?.is_open !== true} className="btn-gold flex-1 !px-4 sm:min-w-[9rem] sm:flex-none sm:!px-6">
                 {isSubmitting ? (
                   <>
                     <span className="h-4 w-4 animate-spin rounded-full border-2 border-ink border-t-transparent" />

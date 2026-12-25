@@ -254,16 +254,13 @@ const useTeamsRegistered = () => {
   useEffect(() => {
     let cancelled = false
     apiService
-      .getAllTeams()
-      .then((res: { total_teams?: number; teams?: unknown[]; data?: unknown[] }) => {
-        const n =
-          typeof res?.total_teams === 'number'
-            ? res.total_teams
-            : Array.isArray(res?.teams)
-              ? res.teams.length
-              : Array.isArray(res?.data)
-                ? res.data.length
-                : null
+      .getRegistrationAvailability()
+      .then((res: { success?: boolean; data?: { registration_count?: number }; registration_count?: number }) => {
+        const n = typeof res?.data?.registration_count === 'number'
+          ? res.data.registration_count
+          : typeof res?.registration_count === 'number'
+            ? res.registration_count
+            : null
         if (cancelled) return
         if (n === null) setFailed(true)
         else setCount(n)

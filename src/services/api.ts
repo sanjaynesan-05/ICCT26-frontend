@@ -111,6 +111,11 @@ class ApiService {
     return this.request('/api/teams')
   }
 
+  /** Get the live registration capacity count used by the public site. */
+  async getRegistrationAvailability(): Promise<any> {
+    return this.request('/api/registration/availability')
+  }
+
   /**
    * Get team details by ID (Team Management)
    */
