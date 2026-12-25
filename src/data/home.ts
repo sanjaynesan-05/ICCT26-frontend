@@ -16,6 +16,7 @@ import { Trophy, MapPin, Calendar, Users } from 'lucide-react'
  */
 export const TOURNAMENT = {
   season: 4,
+  registrationOpens: '2026-12-27T17:00:00+05:30', // India Standard Time — 27 Dec 2026, 5:00 PM
   registrationCloses: '2026-12-24T11:00:00', // local time — 24 Dec 2026, 11:00 AM
   firstBall: '2027-01-23T00:00:00', // day 1
   lastDay: '2027-01-24T00:00:00', // final day

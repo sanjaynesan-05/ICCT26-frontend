@@ -121,14 +121,14 @@ const CountdownCard = ({ title, target, dateLabel, badge, doneText, accent }: Co
 }
 
 const RegistrationCountdownCard = () => {
-  const reg = useCountdown(TOURNAMENT.registrationCloses)
+  const reg = useCountdown(TOURNAMENT.registrationOpens)
   return (
     <CountdownCard
-      title="Registration closes in"
-      target={TOURNAMENT.registrationCloses}
-      dateLabel={formatDateTime(TOURNAMENT.registrationCloses)}
-      badge={reg.done ? <Badge tone="neutral">Closed</Badge> : <Badge tone="live">Open</Badge>}
-      doneText="Registration closed"
+      title="Registration opens in"
+      target={TOURNAMENT.registrationOpens}
+      dateLabel={formatDateTime(TOURNAMENT.registrationOpens)}
+      badge={reg.done ? <Badge tone="live">Open</Badge> : <Badge tone="neutral">Opens soon</Badge>}
+      doneText="Registration now open"
       accent="flame"
     />
   )
@@ -406,7 +406,7 @@ const HowToRegister = () => {
               Rulebook
             </RulebookButton>
           </div>
-          <p className="text-xs text-muted-dark">Registration closes {formatDateTime(TOURNAMENT.registrationCloses)}</p>
+          <p className="text-xs text-muted-dark">Registration opens {formatDateTime(TOURNAMENT.registrationOpens)} IST</p>
         </div>
       </div>
     </section>
