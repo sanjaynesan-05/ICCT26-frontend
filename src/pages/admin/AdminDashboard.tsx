@@ -281,6 +281,9 @@ const AdminDashboard = () => {
             <AdminButton onClick={() => navigate('/admin/schedule')}>
               <CalendarDays className="h-4 w-4" /> Schedule
             </AdminButton>
+            <AdminButton onClick={() => navigate('/admin/payment-vouchers')}>
+              <FileText className="h-4 w-4" /> Payment vouchers
+            </AdminButton>
             <AdminButton onClick={() => navigate('/')}>
               <ExternalLink className="h-4 w-4" /> View site
             </AdminButton>
