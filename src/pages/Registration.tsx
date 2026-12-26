@@ -104,7 +104,7 @@ interface RegistrationAvailability {
 }
 
 // Set to true to close/lock registration for testing; false allows the backend check to decide.
-const REGISTRATION_CLOSED = true
+const REGISTRATION_CLOSED = false
 
 
 const MIN_PLAYERS = REGISTRATION_CONFIG.minPlayers
