@@ -27,7 +27,6 @@ import { fetchChurchAvailability, isChurchLocked, type ChurchAvailability } from
 import SEO from '../components/SEO'
 import { REGISTRATION_CONFIG } from '../data/registration'
 import { TOURNAMENT_GUIDELINES, REMAINING_RULES_NOTE, FINAL_SQUAD_POLICY, FINAL_SQUAD_EXAMPLE, FINAL_SQUAD_ADVICE } from '../data/registrationRules'
-import { TOURNAMENT } from '../data/home'
 import { warmUpBackend, ensureBackendAwake, useBackendStatus } from '../utils/backendWarmup'
 
 // Import production utilities
@@ -103,6 +102,10 @@ interface RegistrationAvailability {
   registration_limit: number
   is_open: boolean
 }
+
+// Set to true to close/lock registration for testing; false allows the backend check to decide.
+const REGISTRATION_CLOSED = true
+
 
 const MIN_PLAYERS = REGISTRATION_CONFIG.minPlayers
 const MAX_PLAYERS = REGISTRATION_CONFIG.maxPlayers
@@ -216,7 +219,6 @@ const Registration = () => {
   const [ticketTorn, setTicketTorn] = useState(false)
   const [idCopied, setIdCopied] = useState(false)
   const [availabilityLoading, setAvailabilityLoading] = useState(true)
-  const [clockNow, setClockNow] = useState(() => Date.now())
   const [availabilityError, setAvailabilityError] = useState('')
   const [registrationAvailability, setRegistrationAvailability] = useState<RegistrationAvailability | null>(null)
   const [registrationClosedMessage, setRegistrationClosedMessage] = useState('Registration is full.')
@@ -269,11 +271,6 @@ const Registration = () => {
 
   useEffect(() => {
     void loadRegistrationAvailability()
-  }, [])
-
-  useEffect(() => {
-    const interval = window.setInterval(() => setClockNow(Date.now()), 30_000)
-    return () => window.clearInterval(interval)
   }, [])
 
   // ========== INITIALIZATION ==========
@@ -859,44 +856,15 @@ const Registration = () => {
     transition: { duration: 0.25 },
   }
 
-  const isBeforeRegistrationOpen = clockNow < Date.parse(TOURNAMENT.registrationOpens)
-
-  if (isBeforeRegistrationOpen) {
-    const remainingMs = Math.max(0, Date.parse(TOURNAMENT.registrationOpens) - clockNow)
-    const countdownParts = [
-      { label: 'Days', value: Math.floor(remainingMs / 86_400_000) },
-      { label: 'Hours', value: Math.floor((remainingMs / 3_600_000) % 24) },
-      { label: 'Minutes', value: Math.floor((remainingMs / 60_000) % 60) },
-      { label: 'Seconds', value: Math.floor((remainingMs / 1000) % 60) },
-    ]
+  if (REGISTRATION_CLOSED) {
     return (
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-        <SEO title="Registration opens December 27" description="ICCT’27 team registration opens on December 27, 2026 at 5:00 PM IST." />
+        <SEO title="Registration is closed" description="Team registration is currently closed." />
         <PageHero
           eyebrow="ICCT’27 · Season 4"
-          title="Registration opens soon"
-          description="Get your team ready. Registration will open at the announced time below."
+          title="Registration is closed"
+          description="Registration is currently closed. Please check back later."
         />
-        <section className="bg-surface px-4 py-12 text-ink md:py-16">
-          <div className="page-container max-w-4xl">
-            <div className="relative overflow-hidden rounded-2xl border border-ink/10 bg-ink p-6 text-center text-white shadow-card md:p-10">
-              <div className="pointer-events-none absolute inset-0 bg-stripes opacity-40" aria-hidden="true" />
-              <div className="relative">
-                <p className="text-xs font-bold uppercase tracking-[0.2em] text-gold">Registration opens in</p>
-                <div className="mx-auto mt-6 grid max-w-2xl grid-cols-4 gap-2 sm:gap-4" aria-label="Countdown to registration opening">
-                  {countdownParts.map(({ label, value }) => (
-                    <div key={label} className="rounded-xl border border-white/10 bg-white/[0.06] px-2 py-4 sm:px-4 sm:py-5">
-                      <span className="block font-display text-3xl leading-none text-gold tabular-nums sm:text-5xl">{String(value).padStart(2, '0')}</span>
-                      <span className="mt-2 block text-[10px] font-semibold uppercase tracking-wider text-white/60 sm:text-xs">{label}</span>
-                    </div>
-                  ))}
-                </div>
-                <p className="mt-6 text-sm text-white/70">Team registration opens</p>
-                <p className="mt-1 text-xl font-semibold sm:text-2xl">27 December 2026 · 5:00 PM IST</p>
-              </div>
-            </div>
-          </div>
-        </section>
       </motion.div>
     )
   }

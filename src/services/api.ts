@@ -76,6 +76,36 @@ class ApiService {
     }
   }
 
+  /** Admin voucher endpoints return binary PDFs and use the shared API base URL. */
+  private async voucherRequest(endpoint: string, options: RequestInit = {}): Promise<Response> {
+    const response = await fetch(this.getUrl(endpoint), options)
+    if (!response.ok) {
+      const payload = await response.json().catch(() => null)
+      const detail = payload?.detail || payload?.message || payload?.error
+      throw new Error(detail || `Request failed (${response.status} ${response.statusText})`)
+    }
+    return response
+  }
+
+  async getPaymentVoucherTeams(search: string): Promise<any> {
+    return this.request(`/admin/payment-vouchers/teams?search=${encodeURIComponent(search)}`)
+  }
+
+  async generatePaymentVoucher(teamId: string, approvalDate?: string): Promise<Response> {
+    return this.voucherRequest(`/admin/payment-vouchers/${encodeURIComponent(teamId)}/generate`, {
+      method: 'POST',
+      headers: approvalDate ? { 'Content-Type': 'application/json' } : undefined,
+      body: approvalDate ? JSON.stringify({ approval_date: approvalDate }) : undefined,
+    })
+  }
+
+  async sendPaymentVoucher(teamId: string, approvalDate?: string): Promise<any> {
+    return this.request(`/admin/payment-vouchers/${encodeURIComponent(teamId)}/send`, {
+      method: 'POST',
+      body: approvalDate ? JSON.stringify({ approval_date: approvalDate }) : undefined,
+    })
+  }
+
   /**
    * Get registration status
    */

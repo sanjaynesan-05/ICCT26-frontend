@@ -22,6 +22,7 @@ const AdminLogin = lazy(() => import('./pages/admin/AdminLogin'))
 const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'))
 const TeamDetail = lazy(() => import('./pages/admin/TeamDetail'))
 const ScheduleManager = lazy(() => import('./pages/admin/ScheduleManager'))
+const PaymentVoucherStudio = lazy(() => import('./pages/admin/PaymentVoucherStudio'))
 
 // ~6s cinematic intro, skippable, shown once per browser session.
 // Set to false to send visitors straight to the site.
@@ -146,6 +147,14 @@ function App() {
                 element={
                   <ProtectedRoute>
                     <ScheduleManager />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/admin/payment-vouchers"
+                element={
+                  <ProtectedRoute>
+                    <PaymentVoucherStudio />
                   </ProtectedRoute>
                 }
               />
