@@ -206,7 +206,7 @@ const CHURCH_NAMES = [
 const Registration = () => {
   // ========== STATE MANAGEMENT ==========
   const [currentStep, setCurrentStep] = useState(0)
-  const [showTestingWarning, setShowTestingWarning] = useState(true)
+  const [showTestingWarning, setShowTestingWarning] = useState(false)
   const [showSuccess, setShowSuccess] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [validationErrors, setValidationErrors] = useState<FieldError[]>([])
