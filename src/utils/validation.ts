@@ -421,7 +421,8 @@ export function validateTeamRegistration(data: {
   }
 
   data.players.forEach((player, index) => {
-    // Player name
+    // The first minimum number of players are required; later squad slots are optional.
+    if (index >= REGISTRATION_CONFIG.minPlayers && !player.name.trim()) return
     const playerNameValidation = isValidName(player.name)
     if (!playerNameValidation.isValid) {
       errors.push({ 

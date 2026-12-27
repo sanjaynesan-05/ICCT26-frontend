@@ -14,7 +14,8 @@ import {
   isValidFileSize,
   isValidFileExtension,
   isValidFile,
-  sanitizeFilename
+  sanitizeFilename,
+  validateTeamRegistration
 } from '../../src/utils/validation'
 
 describe('Name Validation', () => {
@@ -257,5 +258,29 @@ describe('Filename Sanitization', () => {
 
   it('should preserve file extensions', () => {
     expect(sanitizeFilename('my weird file!.pdf').endsWith('.pdf')).toBe(true)
+  })
+})
+
+
+describe('Registration player count validation', () => {
+  const validateCount = (count: number) => validateTeamRegistration({
+    teamName: 'Falcons', churchName: 'St Peter Church', captainName: 'Captain One',
+    captainPhone: '9876543210', captainEmail: 'captain@example.com',
+    viceName: 'Vice Captain', vicePhone: '9876543211', viceEmail: 'vice@example.com',
+    paymentReceipt: new File(['receipt'], 'receipt.png', { type: 'image/png' }),
+    players: Array.from({ length: count }, (_, i) => ({ name: i >= 11 ? '' : `Player ${i + 1}` })),
+  }).filter((error) => error.field === 'players')
+
+  it('rejects 10 players', () => {
+    expect(validateCount(10)).toEqual([{ field: 'players', error: 'At least 11 players are required' }])
+  })
+
+  it('accepts 11 and 17 slots when optional names are blank', () => {
+    expect(validateCount(11)).toEqual([])
+    expect(validateCount(17)).toEqual([])
+  })
+
+  it('rejects 18 players', () => {
+    expect(validateCount(18)).toEqual([{ field: 'players', error: 'Maximum 17 players allowed' }])
   })
 })

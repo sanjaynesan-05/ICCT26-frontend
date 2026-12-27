@@ -35,7 +35,7 @@ const PlayerFormCard: React.FC<Props> = ({ playerNumber, player, onChange, onRem
         aria-label={`Player ${playerNumber} full name`}
         className="min-w-0 flex-1 border-0 bg-transparent px-1 py-2 text-ink outline-none placeholder:text-muted-dark/60 focus:ring-0"
         disabled={disabled}
-        required
+        required={playerNumber <= 11}
       />
       {canRemove && onRemove && (
         <button
