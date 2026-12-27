@@ -358,7 +358,7 @@ const HowToRegister = () => {
     {
       icon: ClipboardList,
       title: 'Fill your team details',
-      body: `Church, team name, captain & vice-captain, and 17 players. One team per church.`,
+      body: `Church, team name, captain & vice-captain, and 11–17 players. One team per church.`,
     },
     {
       icon: QrCode,

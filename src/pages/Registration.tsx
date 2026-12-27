@@ -237,7 +237,7 @@ const Registration = () => {
     teamName: '',
     captain: { name: '', phone: '', whatsapp: '', email: '' },
     viceCaptain: { name: '', phone: '', whatsapp: '', email: '' },
-    players: Array.from({ length: MIN_PLAYERS }).map(() => emptyPlayer()),
+    players: Array.from({ length: MAX_PLAYERS }).map(() => emptyPlayer()),
     paymentReceipt: null,
   })
 
@@ -430,12 +430,12 @@ const Registration = () => {
         }
 
         formData.players.forEach((player: PlayerData, index: number) => {
+          if (index >= MIN_PLAYERS && !player.name.trim()) return
           const playerNameValidation = isValidName(player.name)
           if (!playerNameValidation.isValid) {
             addValidationError(`player_${index}_name`, `Player ${index + 1}: ${playerNameValidation.error}`)
             hasErrors = true
           }
-
         })
 
         return !hasErrors
@@ -493,17 +493,6 @@ const Registration = () => {
     setFormData({ ...formData, players })
   }
 
-  const addPlayer = () => {
-    if (formData.players.length < MAX_PLAYERS) {
-      setFormData({ ...formData, players: [...formData.players, emptyPlayer()] })
-    }
-  }
-
-  const removeLastPlayer = () => {
-    if (formData.players.length > MIN_PLAYERS) {
-      setFormData({ ...formData, players: formData.players.slice(0, -1) })
-    }
-  }
 
   // ========== FILE HANDLERS ==========
   const handleFileChange = (file: File | null) => {
@@ -598,7 +587,7 @@ const Registration = () => {
 
       // Players (FLATTENED)
       formData.players.forEach((p: PlayerData, index: number) => {
-        multipartData.append(`player_${index}_name`, p.name.trim())
+        if (p.name.trim()) multipartData.append(`player_${index}_name`, p.name.trim())
       })
 
       console.log('📤 Submitting with idempotency key:', idempotencyKey)
@@ -762,7 +751,7 @@ const Registration = () => {
       teamName: '',
       captain: { name: '', phone: '', whatsapp: '', email: '' },
       viceCaptain: { name: '', phone: '', whatsapp: '', email: '' },
-      players: Array.from({ length: MIN_PLAYERS }).map(() => emptyPlayer()),
+      players: Array.from({ length: MAX_PLAYERS }).map(() => emptyPlayer()),
       paymentReceipt: null,
     })
     setAcceptTerms(false)
@@ -1141,7 +1130,7 @@ const Registration = () => {
                     <div>
                       <h2 className="text-3xl text-ink md:text-4xl">Players</h2>
                       <p className="mt-1 text-sm text-muted-dark">
-                        {MIN_PLAYERS}–{MAX_PLAYERS} players, including captain &amp; vice-captain.
+                        Enter all {MAX_PLAYERS} player names. The first {MIN_PLAYERS} are required; the remaining {MAX_PLAYERS - MIN_PLAYERS} are optional.
                       </p>
                     </div>
                     <span
@@ -1160,23 +1149,11 @@ const Registration = () => {
                         playerNumber={index + 1}
                         player={player}
                         onChange={(data) => updatePlayer(index, data)}
-                        onRemove={removeLastPlayer}
-                        canRemove={index === formData.players.length - 1 && formData.players.length > MIN_PLAYERS}
                         disabled={isSubmitting}
                       />
                     ))}
                   </div>
 
-                  {formData.players.length < MAX_PLAYERS && (
-                    <button
-                      type="button"
-                      onClick={addPlayer}
-                      disabled={isSubmitting}
-                      className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-ink/20 py-3 text-sm font-bold uppercase tracking-wider text-ink transition-colors hover:border-ink hover:bg-ink hover:text-white disabled:opacity-50"
-                    >
-                      <Plus className="h-4 w-4" /> Add player
-                    </button>
-                  )}
                 </motion.div>
               )}
 
